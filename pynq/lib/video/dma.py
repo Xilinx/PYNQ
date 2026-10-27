@@ -3,6 +3,7 @@
 
 
 import asyncio
+from ..._event_loop import get_event_loop
 
 import numpy as np
 
@@ -180,7 +181,7 @@ class AxiVDMA(DefaultIP):
             if not self.running:
                 raise RuntimeError("DMA channel not started")
             while self._mmio.read(0x34) & 0x1000 == 0:
-                loop = asyncio.get_event_loop()
+                loop = get_event_loop()
                 loop.run_until_complete(asyncio.ensure_future(self._interrupt.wait()))
                 pass
             self._mmio.write(0x34, 0x1000)
@@ -426,7 +427,7 @@ class AxiVDMA(DefaultIP):
             if not self.running:
                 raise RuntimeError("DMA channel not started")
             while self._mmio.read(0x04) & 0x1000 == 0:
-                loop = asyncio.get_event_loop()
+                loop = get_event_loop()
                 loop.run_until_complete(asyncio.ensure_future(self._interrupt.wait()))
             self._mmio.write(0x04, 0x1000)
             self._writeframe_internal(frame)
