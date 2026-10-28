@@ -82,6 +82,16 @@ class PynqBuffer(np.ndarray):
                     del self.bo
 
 
+    # numpy 2 adds a read-only ndarray.device attribute (array API), which
+    # would make the assignments above fail.
+    @property
+    def device(self):
+        return getattr(self, "_pynq_device", None)
+
+    @device.setter
+    def device(self, value):
+        self._pynq_device = value
+
     @property
     def cacheable(self):
         return not self.coherent
