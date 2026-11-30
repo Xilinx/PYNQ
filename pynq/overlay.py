@@ -395,6 +395,17 @@ class Overlay(Bitstream):
         """ Generate a pickled cache of the metadata even if a download has not occurred """
         super().gen_cache(self.parser)
 
+    def _prepare_download(self):
+        self.device.check_state()
+        super()._prepare_download()
+        Clocks.set_device(self.device)
+        for i in self.clock_dict:
+            if "enable" in self.clock_dict[i]:
+                if self.clock_dict[i]["enable"]:
+                    Clocks.set_pl_clk(i, clk_mhz=self.clock_dict[i]["frequency"])
+                else:
+                    Clocks.set_pl_clk(i)
+
     def download(self, dtbo=None):
         """The method to download a full bitstream onto PL.
 
@@ -415,15 +426,6 @@ class Overlay(Bitstream):
             The path of the dtbo file.
 
         """
-        self.device.check_state()
-        Clocks.set_device(self.device)
-        for i in self.clock_dict:
-            if "enable" in self.clock_dict[i]:
-                if self.clock_dict[i]["enable"]:
-                    Clocks.set_pl_clk(i, clk_mhz=self.clock_dict[i]["frequency"])
-                else:
-                    Clocks.set_pl_clk(i)
-
         super().download(self.parser)
         self._ip_map = _IPMap(self._ip_map._description)
         if dtbo:
