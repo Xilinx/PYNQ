@@ -32,6 +32,7 @@ from pynq.remote import (
 )
 
 import grpc
+from pynq.remote.interrupt import RemoteInterrupt
 
 PYNQ_PORT = 7967
 BS_FPGA_MAN = "/sys/class/fpga_manager/fpga0/firmware"
@@ -232,6 +233,13 @@ class RemoteDevice(Device):
     def _interrupt_class(self):
         return RemoteInterrupt
 
+    @property
+    def dict_views(self):
+        metadata = super().dict_views
+        if metadata is not None:
+            self._interrupt_generation = getattr(metadata, "_interrupt_generation", "")
+        return metadata
+
     def clear_devicetree(self):
         self._stub["device"].set_device_tree(
             remote_device_pb2.DeviceTreeRequest(clear=True))
@@ -337,6 +345,7 @@ class RemoteDevice(Device):
                 remote_device_pb2.WriteFileRequest(
                     file_path=file_path,
                     data=chunk,
+                    defer_interrupts=(file_path == BS_FPGA_MAN),
                 )
             )
         response = self._stub['device'].writefile(iter(requests))
@@ -385,9 +394,21 @@ class RemoteDevice(Device):
     def get_bitfile_metadata(self, bitfile_name:str, partial:bool=False):
         if not partial:
             self.check_state()
+            try:
+                generation = self._stub['device'].interrupt_state(
+                    remote_device_pb2.InterruptStateRequest(), timeout=5).generation
+            except grpc.RpcError as error:
+                if error.code() == grpc.StatusCode.UNIMPLEMENTED:
+                    generation = None
+                elif error.code() == grpc.StatusCode.FAILED_PRECONDITION:
+                    generation = ""
+                else:
+                    raise
         parser = _get_bitstream_handler(bitfile_name, self._state_tag).get_parser(partial=partial)
         if parser is None:
             raise RuntimeError("Unable to find metadata for bitstream")
+        if not partial:
+            self._interrupt_generation = generation
         return parser
 
     def gen_cache(self, bitstream, parser=None):
@@ -410,9 +431,16 @@ class RemoteDevice(Device):
                     gs.add(name=sd_name, addr=details["phys_addr"])
             save_global_state(gs, self._state_tag)
 
-        if not hasattr(parser, "_from_cache") and hasattr(parser, "systemgraph"):
-            if not parser.systemgraph is None:
-                pickle.dump(parser, open(_get_metadata_path(self._state_tag), "wb"))
+        self._cache_metadata(parser)
+
+    def _cache_metadata(self, parser):
+        path = _get_metadata_path(self._state_tag)
+        if getattr(parser, "systemgraph", None) is not None:
+            parser._interrupt_generation = getattr(self, "_interrupt_generation", "")
+            with path.open("wb") as stream:
+                pickle.dump(parser, stream)
+        else:
+            path.unlink(missing_ok=True)
 
     def mmap(self, address, length):
         """Create memory mapped I/O object for remote device
@@ -450,6 +478,19 @@ class RemoteDevice(Device):
         """
         return RemoteMemory(self, description)
 
+    def _prepare_download(self, bitstream):
+        if not bitstream.binfile_name:
+            bitstream.binfile_name = Path(bitstream.bitfile_name).stem + ".bin"
+        session = self.__dict__.pop("_remote_interrupt_session", None)
+        if session is not None:
+            session.close()
+        self._stub['device'].set_bitstream_attrs(
+            remote_device_pb2.SetBitstreamAttrsRequest(
+                binfile_name=bitstream.binfile_name,
+                partial=bitstream.partial,
+            )
+        )
+
     def download(self, bitstream, parser=None):
         """Download bitstream to the remote FPGA device
 
@@ -470,9 +511,6 @@ class RemoteDevice(Device):
             from .xclbin_parser import XclBin
             parser = XclBin(xclbin_data=DEFAULT_XCLBIN)
             
-        if not bitstream.binfile_name:
-            bitstream.binfile_name = Path(bitstream.bitfile_name).stem + ".bin"
-
         bin_data = getattr(parser, "bin_data", None)
         if bin_data is None:
             bin_data = _get_bitstream_handler(bitstream.bitfile_name).get_bin_data()
@@ -486,17 +524,8 @@ class RemoteDevice(Device):
         else:
             flag = "1"
 
-        response = self._stub['device'].set_bitstream_attrs(
-            remote_device_pb2.SetBitstreamAttrsRequest(
-                binfile_name=bitstream.binfile_name,
-                partial=bitstream.partial,
-            )
-        )
-        if not response:
-            warnings.warn("Remote device failed to set bitstream attributes")
-
         self.write_file(BS_FPGA_MAN_FLAGS, flag.encode())
-        self.write_file(BS_FPGA_MAN, bitstream.binfile_name.encode())
+        download = self.write_file(BS_FPGA_MAN, bitstream.binfile_name.encode())
         if not bitstream.partial:
             token = ""
             if global_state_file_exists(self._state_tag):
@@ -505,6 +534,13 @@ class RemoteDevice(Device):
             self._remote_state = (self._boot_id(), token)
 
         self.set_axi_port_width(parser)
+        if download.interrupt_generation:
+            self._stub['device'].complete_download(
+                remote_device_pb2.CompleteDownloadRequest(generation=download.interrupt_generation),
+                timeout=5,
+            )
+        self._interrupt_generation = download.interrupt_generation or None
+        self._cache_metadata(parser)
         super().post_download(bitstream, parser, self.name)
         if not bitstream.partial:
             self.parser = parser
@@ -518,30 +554,43 @@ class RemoteDevice(Device):
             return self.read_file(PL_MARKER).decode("utf-8")
         return None
 
+    def _service_id(self):
+        process, _, fields = self.read_file("/proc/self/stat").decode().rpartition(")")
+        # Linux stat field 22 is the start time; fields here begin at field 3.
+        return process.partition("(")[0].strip(), fields.split()[19]
+
     def check_state(self):
         """Invalidate state unless it still describes the remote PL.
 
         FPGA Manager state does not identify the loaded design. Use the kernel
         boot ID to detect reboots and the PYNQ marker to detect full downloads.
+        The service PID and start time identify restarted MMIO registries.
         """
         state = (self._boot_id(), self._pl_marker())
+        service = self._service_id()
+        service_changed = getattr(self, "_remote_service", service) != service
         previous = check_global_state(
             state, self._state_tag, previous=getattr(self, "_remote_state", None)
         )
-        if previous is not None and previous != state:
-            if previous[0] != state[0]:
+        if service_changed or (previous is not None and previous != state):
+            session = self.__dict__.pop("_remote_interrupt_session", None)
+            if session is not None:
+                session.close()
+            if service_changed or previous[0] != state[0]:
                 from pynq.ps import Clocks
                 if Clocks.device is self and hasattr(Clocks, '_real_instance'):
                     del Clocks._real_instance
                 self.__dict__.pop("_gpio_map", None)
             self.__dict__.pop("_dict_view_cache", None)
             self.__dict__.pop("_interrupt_state", None)
+            self.__dict__.pop("_interrupt_generation", None)
             self.timestamp = ""
             self.bitfile_name = ""
             self.parser = None
             self.systemgraph = None
             self.clear_dict()
         self._remote_state = state
+        self._remote_service = service
 
     def shutdown(self):
         """Shutdown the AXI connections to the PL remotely
@@ -1015,27 +1064,6 @@ class RemoteGPIO:
         )
         return response.npins 
         
-
-class RemoteInterrupt:
-    """Remote Interrupt placeholder class
-    
-    Placeholder implementation for interrupt handling on remote devices.
-    Interrupt functionality is not yet implemented for remote PYNQ devices.
-    
-    Parameters
-    ----------
-    fullpath : str, optional
-        Full path to interrupt device
-    """
-    
-    def __init__(self, fullpath=None, device=None):
-        self.fullpath = fullpath
-        self.device = device if device is not None else Device.active_device
-        warnings.warn(f"Interrupts are not yet implemented for remote devices")
-        
-    def wait(self, timeout=None):
-        raise RuntimeError("Interrupts are not yet implemented for remote devices")
-
 
 class RemoteUioController:
     """Remote UIO Controller placeholder class
