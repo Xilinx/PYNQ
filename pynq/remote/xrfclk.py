@@ -43,11 +43,20 @@ from pynq.remote import xrfclk_pb2, xrfclk_pb2_grpc
 _Config = defaultdict(lambda: defaultdict(dict))
 _Devices = defaultdict(dict)
 
+
+class _ClockDevice(dict):
+    def __init__(self, compatible, device):
+        super().__init__(compatible=compatible)
+        self.device = device
+
+
 # Self-alias for classic compatibility: expose xrfclk.xrfclk as this module.
 xrfclk = sys.modules[__name__]
 
 def _get_device(device=None):
     """Use the supplied device, or default to the last overlay then active device."""
+    if isinstance(device, _ClockDevice):
+        device = device.device
     if device is None:
         device = RemoteDevice._last_overlay_device
     if device is None:
@@ -66,10 +75,11 @@ def __getattr__(name):
     if name not in ('lmk_devices', 'lmx_devices'):
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
     try:
-        chip = _Devices.get(_get_device(None), {}).get(name[:3])
+        device = _get_device(None)
+        chip = _Devices.get(device, {}).get(name[:3])
     except RuntimeError:
         return []
-    return [{'compatible': chip}] if chip else []
+    return [_ClockDevice(chip, device)] if chip else []
 
 
 def _write_LMK_regs(reg_vals, device=None):
