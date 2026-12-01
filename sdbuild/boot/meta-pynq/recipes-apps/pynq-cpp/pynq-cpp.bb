@@ -25,6 +25,10 @@ SRC_URI = "file://cpp/CMakeLists.txt \
            file://cpp/buffer.h \
            file://cpp/gpio.cc \
            file://cpp/gpio.h \
+           file://cpp/iic.cc \
+           file://cpp/iic.h \
+           file://cpp/iic_controller.h \
+           file://protos/iic.proto \
            file://protos/buffer.proto \
            file://protos/gpio.proto \
            file://protos/mmio.proto \

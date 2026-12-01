@@ -49,6 +49,16 @@ class RemoteBufferStub(object):
                 request_serializer=pynq_dot_remote_dot_buffer__pb2.BufferWriteRequest.SerializeToString,
                 response_deserializer=pynq_dot_remote_dot_buffer__pb2.BufferWriteResponse.FromString,
                 _registered_method=True)
+        self.write_ranges = channel.stream_unary(
+                '/buffer.RemoteBuffer/write_ranges',
+                request_serializer=pynq_dot_remote_dot_buffer__pb2.BufferWriteRequest.SerializeToString,
+                response_deserializer=pynq_dot_remote_dot_buffer__pb2.BufferWriteResponse.FromString,
+                _registered_method=True)
+        self.read_ranges = channel.unary_stream(
+                '/buffer.RemoteBuffer/read_ranges',
+                request_serializer=pynq_dot_remote_dot_buffer__pb2.BufferReadRequest.SerializeToString,
+                response_deserializer=pynq_dot_remote_dot_buffer__pb2.BufferReadResponse.FromString,
+                _registered_method=True)
         self.read = channel.unary_stream(
                 '/buffer.RemoteBuffer/read',
                 request_serializer=pynq_dot_remote_dot_buffer__pb2.BufferReadRequest.SerializeToString,
@@ -96,6 +106,18 @@ class RemoteBufferServicer(object):
         raise NotImplementedError('Method not implemented!')
 
     def write(self, request_iterator, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def write_ranges(self, request_iterator, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def read_ranges(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -155,6 +177,16 @@ def add_RemoteBufferServicer_to_server(servicer, server):
                     servicer.write,
                     request_deserializer=pynq_dot_remote_dot_buffer__pb2.BufferWriteRequest.FromString,
                     response_serializer=pynq_dot_remote_dot_buffer__pb2.BufferWriteResponse.SerializeToString,
+            ),
+            'write_ranges': grpc.stream_unary_rpc_method_handler(
+                    servicer.write_ranges,
+                    request_deserializer=pynq_dot_remote_dot_buffer__pb2.BufferWriteRequest.FromString,
+                    response_serializer=pynq_dot_remote_dot_buffer__pb2.BufferWriteResponse.SerializeToString,
+            ),
+            'read_ranges': grpc.unary_stream_rpc_method_handler(
+                    servicer.read_ranges,
+                    request_deserializer=pynq_dot_remote_dot_buffer__pb2.BufferReadRequest.FromString,
+                    response_serializer=pynq_dot_remote_dot_buffer__pb2.BufferReadResponse.SerializeToString,
             ),
             'read': grpc.unary_stream_rpc_method_handler(
                     servicer.read,
@@ -246,6 +278,60 @@ class RemoteBuffer(object):
             '/buffer.RemoteBuffer/write',
             pynq_dot_remote_dot_buffer__pb2.BufferWriteRequest.SerializeToString,
             pynq_dot_remote_dot_buffer__pb2.BufferWriteResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def write_ranges(request_iterator,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.stream_unary(
+            request_iterator,
+            target,
+            '/buffer.RemoteBuffer/write_ranges',
+            pynq_dot_remote_dot_buffer__pb2.BufferWriteRequest.SerializeToString,
+            pynq_dot_remote_dot_buffer__pb2.BufferWriteResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def read_ranges(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_stream(
+            request,
+            target,
+            '/buffer.RemoteBuffer/read_ranges',
+            pynq_dot_remote_dot_buffer__pb2.BufferReadRequest.SerializeToString,
+            pynq_dot_remote_dot_buffer__pb2.BufferReadResponse.FromString,
             options,
             channel_credentials,
             insecure,

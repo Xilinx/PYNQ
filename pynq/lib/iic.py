@@ -1,4 +1,5 @@
-#   Copyright (c) 2018, Xilinx, Inc.
+#   Copyright (c) 2018-2022, Xilinx, Inc.
+#   Copyright (C) 2022-2026 Advanced Micro Devices, Inc.
 #   SPDX-License-Identifier: BSD-3-Clause
 
 
@@ -47,6 +48,16 @@ class AxiIIC(DefaultIP):
             Entry in the ip_dict for the IP
 
         """
+        from pynq.pl_server import Device
+
+        device = description["device"] if "device" in description else Device.active_device
+        self._remote = None
+        if device.has_capability("REMOTE"):
+            from pynq.remote.iic import RemoteIIC
+
+            super().__init__(description)
+            self._remote = RemoteIIC(device, description["phys_addr"], description["addr_range"])
+            return
         if AxiIIC._lib is None:
             AxiIIC._initialise_lib()
 
@@ -69,6 +80,8 @@ class AxiIIC(DefaultIP):
             between transactions
 
         """
+        if self._remote is not None:
+            return self._remote.send(address, data, length, option)
         sent = AxiIIC._lib.XIic_Send(
             self._virtaddr, address, data, length, option)
         if sent == 0:
@@ -91,6 +104,8 @@ class AxiIIC(DefaultIP):
             between transactions
 
         """
+        if self._remote is not None:
+            return self._remote.receive(address, data, length, option)
         received = AxiIIC._lib.XIic_Recv(
             self._virtaddr, address, data, length, option)
         if received == 0:
@@ -101,10 +116,15 @@ class AxiIIC(DefaultIP):
         """Wait for the transaction to complete
 
         """
+        if self._remote is not None:
+            return self._remote.wait()
         timed_out = AxiIIC._lib.XIic_WaitBusFree(self._virtaddr)
         if timed_out:
             raise RuntimeError("Timed out waiting for free bus")
 
     bindto = ['xilinx.com:ip:axi_iic:2.1']
 
-
+    def close(self):
+        """Release this client's remote IIC controller."""
+        if self._remote is not None:
+            self._remote.close()

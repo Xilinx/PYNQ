@@ -41,6 +41,7 @@
 #include "device.h"
 #include "interrupt.h"
 #include "gpio.h"
+#include "iic.h"
 #include "xclbin.h"
 #ifdef RFSOC
 #include "xrfclk.h"
@@ -154,19 +155,97 @@ private:
     std::map<uint32_t, std::pair<uint64_t, uint64_t>> memory_groups_;
     std::string active_marker_;
     bool valid_ = true;
-    const std::string session_ = read_text("/proc/sys/kernel/random/uuid");
-    uint64_t next_buffer_ = 0;
     std::unordered_map<std::string, std::unique_ptr<BufferRemote>> buffers_;
+    const std::string session_ = new_session();
+    uint64_t next_buffer_ = 0;
 
-    std::string generate_unique_id(const std::unique_ptr<BufferRemote> &buffer)
+    static std::string new_session()
     {
-        return session_ + ":" + std::to_string(++next_buffer_);
+        std::ifstream source("/proc/sys/kernel/random/uuid");
+        std::string session;
+        if (!(source >> session))
+            throw std::runtime_error("Cannot create remote buffer session");
+        return session;
     }
 
     bool ready()
     {
         valid_ = valid_ && (!active_xclbin_ || read_text("/tmp/pynq_pl_state") == active_marker_);
         return valid_;
+    }
+
+    template <typename Operation>
+    Status use(const std::string &id, Operation operation)
+    {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        try {
+            if (!ready())
+                return Status(grpc::StatusCode::FAILED_PRECONDITION,
+                              "The overlay has changed; reload its metadata");
+            auto found = buffers_.find(id);
+            if (found == buffers_.end())
+                return Status(grpc::StatusCode::NOT_FOUND, "Buffer not found");
+            return operation(*found->second);
+        } catch (const std::exception &error) {
+            return Status(grpc::StatusCode::INTERNAL, error.what());
+        }
+    }
+
+    Status write_buffer(ServerContext *context, ServerReader<BufferWriteRequest> *reader,
+                        bool synchronize)
+    {
+        BufferWriteRequest request;
+        if (!reader->Read(&request))
+            return Status(grpc::StatusCode::INVALID_ARGUMENT, "Buffer write is empty");
+        const auto id = request.buffer_id();
+        return use(id, [&](BufferRemote &buffer) {
+            size_t position = 0;
+            do {
+                if (context->IsCancelled())
+                    return Status(grpc::StatusCode::CANCELLED, "Buffer write cancelled");
+                if (request.buffer_id() != id)
+                    return Status(grpc::StatusCode::INVALID_ARGUMENT, "Buffer changed during write");
+                const bool explicit_range = synchronize || request.end();
+                const uint64_t start = explicit_range ? request.start() : position;
+                const uint64_t size = request.data().size();
+                if (start > buffer.size_ || size > buffer.size_ - start ||
+                    (explicit_range && (request.end() < start || request.end() - start != size)))
+                    return Status(grpc::StatusCode::INVALID_ARGUMENT, "Write exceeds the buffer range");
+                if (synchronize && size)
+                    buffer.invalidate(size, start);
+                std::memcpy(buffer.data_ + start, request.data().data(), size);
+                if (synchronize && size)
+                    buffer.flush(size, start);
+                position = start + size;
+            } while (reader->Read(&request));
+            if (context->IsCancelled())
+                return Status(grpc::StatusCode::CANCELLED, "Buffer write cancelled");
+            return Status::OK;
+        });
+    }
+
+    Status read_buffer(ServerContext *context, const BufferReadRequest *request,
+                       ServerWriter<BufferReadResponse> *writer, bool synchronize)
+    {
+        return use(request->buffer_id(), [&](BufferRemote &buffer) {
+            const uint64_t start = request->start();
+            const uint64_t end = (synchronize || request->end()) ? request->end() : buffer.size_;
+            if (start > end || end > buffer.size_)
+                return Status(grpc::StatusCode::INVALID_ARGUMENT, "Read exceeds the buffer range");
+            if (synchronize && end > start)
+                buffer.invalidate(end - start, start);
+            for (uint64_t offset = start; offset < end;) {
+                if (context->IsCancelled())
+                    return Status(grpc::StatusCode::CANCELLED, "Buffer read cancelled");
+                const auto size = std::min<uint64_t>(end - offset, 1024 * 1024);
+                BufferReadResponse response;
+                response.set_data(buffer.data_ + offset, size);
+                if (!writer->Write(response))
+                    return Status(grpc::StatusCode::CANCELLED, "Buffer read cancelled");
+                offset += size;
+            }
+            return Status::OK;
+        });
     }
 
 public:
@@ -181,7 +260,7 @@ public:
     Status load_xclbin(ServerContext* context,
                        ServerReader<remote_device::XclbinRequest>* reader,
                        remote_device::XclbinResponse* response,
-                       const std::function<Status()>& prepare, bool& programmed)
+                       const std::function<Status(bool)>& prepare, bool& programmed)
     {
         remote_device::XclbinRequest header, chunk;
         if (!reader->Read(&header))
@@ -231,11 +310,9 @@ public:
                 return {grpc::StatusCode::FAILED_PRECONDITION, "Free remote buffers before downloading a partial overlay"};
             if (context->IsCancelled())
                 return {grpc::StatusCode::CANCELLED, "Overlay loading cancelled"};
-            if (!header.partial()) {
-                auto status = prepare();
-                if (!status.ok())
-                    return status;
-            }
+            auto status = prepare(!header.partial());
+            if (!status.ok())
+                return status;
             valid_ = false;
             write_text("/tmp/pynq_pl_state", "invalid");
             for (auto address : header.shutdown_addresses()) {
@@ -277,455 +354,123 @@ public:
         }
     }
 
-    std::string device_name = "";
-    // Constructor with member initialization list
-    BufferImpl()
-        : device(open_device("0")), // Initialize device using open_device method
-          manager(device)           // Initialize manager with the created device
+    std::string device_name;
+
+    BufferImpl() : device("0"), manager(device)
     {
-        if (session_.empty())
-            throw std::runtime_error("Cannot obtain a unique buffer session");
         device_name = device.get_info<xrt::info::device::name>();
-        std::cout << "device name: " << device_name << "\n";
     }
 
-private:
-    // Helper method to open the device
-    xrt::device open_device(std::string index)
+    Status allocate(ServerContext *, const AllocateRequest *request, AllocateResponse *response) override
     {
-        try
-        {
-            xrt::device device(index); // Attempt to open the device at the given index
-            return device;
-        }
-        catch (const std::exception &e)
-        {
-            std::cerr << "Failed to open device: " << e.what() << std::endl;
-            throw; // Re-throw to handle the exception further up
-        }
-    }
-    /**
-     * @brief Handles allocation requests from the client.
-     *
-     * This function processes an allocation request by creating a new BufferRemote object
-     * and storing it in the buffers_ map with a unique identifier. The identifier is then
-     * sent back to the client in the response.
-     *
-     * @param context The server context for the RPC call.
-     * @param request The allocation request containing the size, data type, and cacheable flag.
-     * @param response The response to be sent back to the client, containing the buffer ID and status.
-     * @return grpc::Status indicating the success or failure of the RPC call.
-     */
-    Status allocate(ServerContext *context, const AllocateRequest *request, AllocateResponse *response) override
-    {
+        if (request->size() <= 0)
+            return {grpc::StatusCode::INVALID_ARGUMENT, "Buffer size must be positive"};
         std::lock_guard<std::recursive_mutex> lock(mutex_);
-        #ifdef DEBUG
-        std::cout << "Allocate Request Received: "
-                  << "size=" << static_cast<size_t>(request->size()) << ", "
-                  << "dtype=" << request->dtype() << ", "
-                  << "cacheable=" << (request->cacheable() ? "true" : "false")
-                  << std::endl;
-        #endif
-        try
-        {
-            if (request->size() <= 0)
-                return {grpc::StatusCode::INVALID_ARGUMENT, "Buffer size must be positive"};
+        try {
             if (!ready() || request->overlay_marker() != read_text("/tmp/pynq_pl_state"))
                 return {grpc::StatusCode::FAILED_PRECONDITION, "The overlay has changed; reload its metadata"};
-            auto group = request->has_memory_group() ? request->memory_group() : 0;
-            if ((active_xclbin_ && !memory_groups_.count(group)) || (!active_xclbin_ && group != 0))
+            const bool named = request->has_memory_group();
+            if (named && !active_xclbin_)
+                return {grpc::StatusCode::FAILED_PRECONDITION, "Load an overlay before selecting a memory"};
+            const auto group = named ? request->memory_group() : 0;
+            if (active_xclbin_ && !memory_groups_.count(group))
                 return {grpc::StatusCode::INVALID_ARGUMENT, "Memory group is not available"};
-            auto buffer = std::make_unique<BufferRemote>(static_cast<size_t>(request->size()), request->dtype(), manager, request->cacheable(), group);
-            if (request->has_memory_group()) {
-                if (!active_xclbin_)
-                    return {grpc::StatusCode::FAILED_PRECONDITION, "Load an overlay before selecting a memory"};
+            const auto size = static_cast<size_t>(request->size());
+            auto buffer = std::make_unique<BufferRemote>(
+                size, request->dtype(), manager, request->cacheable(), group);
+            if (named) {
                 const auto& region = memory_groups_.at(group);
-                auto address = buffer->physical_address();
+                const auto address = buffer->physical_address();
                 if (address < region.first || address - region.first > region.second ||
-                    static_cast<uint64_t>(request->size()) > region.second - (address - region.first))
+                    size > region.second - (address - region.first))
                     return {grpc::StatusCode::FAILED_PRECONDITION, "XRT allocated outside the selected memory; check the image memory reservations"};
             }
             if (active_xclbin_) {
-                auto iomem = read_text("/proc/iomem");
+                const auto iomem = read_text("/proc/iomem");
                 if (active_xclbin_->is_system_memory(group, iomem) &&
-                    !system_memory_contains(iomem, buffer->physical_address(),
-                                            static_cast<uint64_t>(request->size())))
+                    !system_memory_contains(iomem, buffer->physical_address(), size))
                     return {grpc::StatusCode::FAILED_PRECONDITION, "XRT allocated outside physical PS memory; check the image memory reservations"};
             }
-            std::string buffer_id = generate_unique_id(buffer);
-            buffers_[buffer_id] = std::move(buffer);
-            response->set_buffer_id(buffer_id);
-            if (request->has_memory_group())
+            const auto id = session_ + ":" + std::to_string(next_buffer_++);
+            buffers_.emplace(id, std::move(buffer));
+            response->set_buffer_id(id);
+            if (named)
                 response->set_memory_group(group);
+            return Status::OK;
+        } catch (const std::exception &error) {
+            return {grpc::StatusCode::RESOURCE_EXHAUSTED, error.what()};
         }
-        catch (const std::exception &e)
-        {
-            return {grpc::StatusCode::RESOURCE_EXHAUSTED, e.what()};
-        }
-        return grpc::Status::OK;
-    }
-    /**
-     * @brief Handles the write operation for the remote server.
-     *
-     * This function processes a stream of BufferWriteRequest messages from the client,
-     * writes the data to the appropriate buffer, and sends a BufferWriteResponse back to the client.
-     *
-     * @param context The server context for the RPC call.
-     * @param reader A ServerReader to read the stream of BufferWriteRequest messages.
-     * @param response A BufferWriteResponse to send the status and message back to the client.
-     * @return grpc::Status The status of the RPC call.
-     *
-     * The function performs the following steps:
-     * 1. Reads the BufferWriteRequest messages from the client.
-     * 2. On the first request, it retrieves the buffer associated with the buffer_id.
-     * 3. Writes the data from each request to the buffer.
-     * 4. Checks for buffer overflow and handles errors appropriately.
-     * 5. Sends a response back to the client indicating success or failure.
-     *
-     * @note If DEBUG is defined, the function will print debug information to the console.
-     */
-    Status write(ServerContext *context, ServerReader<BufferWriteRequest> *reader, BufferWriteResponse *response) override
-    {
-        std::lock_guard<std::recursive_mutex> lock(mutex_);
-        if (!ready())
-            return {grpc::StatusCode::FAILED_PRECONDITION, "The overlay has changed; reload its metadata"};
-        #ifdef DEBUG
-        std::cout << "Write Request Received" << std::endl;
-        #endif
-        BufferWriteRequest request;
-        bool start = true;
-        uint8_t* currentPtr = nullptr;
-        size_t offset=0;
-        size_t bufferSize=0;
-        while (reader->Read(&request))
-        {
-            // Run once for first request.
-            if (start)
-            {
-                // std::cout << "In start" << std::endl;
-                start = false;
-                // Use the buffer id to get the buffer this stream request associates with once.
-                auto it = buffers_.find(request.buffer_id());
-                if (it == buffers_.end())
-                {
-                    std::cerr << "Buffer not found: " << request.buffer_id() << std::endl;
-                    response->set_msg("Buffer not found.");
-                    return Status::OK;
-                }
-
-                auto buffer = it->second.get();
-                // Once you have the buffer object, find the start_ptr
-                currentPtr = buffer->data_;
-                bufferSize = buffer->size_;
-#ifdef DEBUG
-                std::cout << "StartPtr: " << static_cast<void *>(currentPtr) << std::endl;
-                std::cout << "Size: " << bufferSize << std::endl;
-                std::cout << "Offset: " << offset << std::endl;
-#endif
-            }
-            // Run every time, including first.
-
-            const uint8_t *data = reinterpret_cast<const uint8_t *>(request.data().data());
-            size_t dataSize = request.data().size();
-            // Calculate new offset
-            offset += dataSize;
-#ifdef DEBUG
-            std::cout << "Current Ptr: " << static_cast<void *>(currentPtr) << " Size: " << dataSize << " Offset: " << offset << std::endl;
-#endif
-            if (offset > bufferSize) // If  current offset + dataSize would go over buffer size, error and dont write.
-            {
-                std::cerr << "Buffer overflow: Attempt to write beyond buffer size." << std::endl;
-                response->set_msg("Buffer overflow.");
-                return Status::OK; // Could change to truncate data to fit in buffer using dataSize = bufferSize - offset; before memcpy
-            };
-            std::memcpy(currentPtr, data, dataSize);
-            currentPtr += dataSize;
-        }
-        return grpc::Status::OK;
-    }
-    /**
-     * @brief Handles a read request from the client to read data from a buffer.
-     *
-     * This function processes a read request by locating the specified buffer and 
-     * streaming its contents back to the client in chunks. If the buffer is not found, 
-     * it returns a NOT_FOUND status. If the client disconnects during the write process, 
-     * it returns an ABORTED status.
-     *
-     * @param context The server context for the request.
-     * @param request The request containing the buffer ID to read from.
-     * @param writer The server writer used to stream the buffer data back to the client.
-     * @return grpc::Status The status of the read operation.
-     */
-    Status read(ServerContext *context, const BufferReadRequest *request, ServerWriter<BufferReadResponse> *writer) override
-    {
-        std::lock_guard<std::recursive_mutex> lock(mutex_);
-        if (!ready())
-            return {grpc::StatusCode::FAILED_PRECONDITION, "The overlay has changed; reload its metadata"};
-#ifdef DEBUG
-        std::cout << "Read Request Received: " << std::endl;
-#endif
-
-        auto it = buffers_.find(request->buffer_id());
-        if (it == buffers_.end())
-        {
-            std::cerr << "Buffer not found: " << request->buffer_id() << std::endl;
-            return grpc::Status(grpc::StatusCode::NOT_FOUND, "Buffer not found.");
-        }
-
-        auto buffer = it->second.get();
-        uint8_t *currentPtr = buffer->data_; // Get the buffer start pointer
-                                             // Create a BufferReadResponse and send the data in chunks
-
-        // For optimal performance, chunk sizes between 16KiB and 64KiB are often recommended2.
-        // This range balances efficiency and reliability, ensuring smooth streaming without overwhelming the system.
-        size_t chunkSize = 1024 * 1024; // Define the size of each chunk to send = 4MB
-        size_t readSize = buffer->size_;
-#ifdef DEBUG
-        std::cout << "StartPtr: " << static_cast<void *>(currentPtr) << std::endl;
-        std::cout << "Size: " << readSize << std::endl;
-#endif
-        BufferReadResponse response;
-        while (readSize > 0)
-        {
-            size_t currentChunkSize = std::min(chunkSize, readSize); // Determine the size of the current chunk
-#ifdef DEBUG
-            std::cout << "CurrentPtr: " << static_cast<void *>(currentPtr) << std::endl;
-            std::cout << "Read Size: " << readSize << std::endl;
-#endif
-            // Read back data from the mapped buffer
-            response.set_data(reinterpret_cast<const char *>(currentPtr), currentChunkSize);
-            // Send the current chunk back to the client
-            if (!writer->Write(response))
-            {
-                // If writing fails (e.g., client disconnects), return with an error
-                std::cerr << "Failed to write data to client." << std::endl;
-                return grpc::Status(grpc::StatusCode::ABORTED, "Failed to write data to client.");
-            }
-
-            // Move the pointer forward and reduce the remaining read size
-            currentPtr += currentChunkSize;
-            readSize -= currentChunkSize;
-        }
-#ifdef DEBUG
-        std::cout << "Read Size Final: " << readSize << std::endl;
-#endif
-        // When readSize = 0 it will exit loop and exit stream
-        return grpc::Status::OK;
     }
 
-
-    /**
-     * @brief Handles the request to free a buffer.
-     *
-     * This function processes a request to free a buffer identified by its buffer ID.
-     * It searches for the buffer in the internal map and removes it if found.
-     * If the buffer is not found, it returns a NOT_FOUND status.
-     * 
-     * @param context The server context for the request.
-     * @param request The request containing the buffer ID to be freed.
-     * @param response The response indicating the status of the operation.
-     * @return grpc::Status The status of the operation.
-     */
-    Status  freebuffer(ServerContext *context, const FreeBufferRequest *request, FreeBufferResponse *response) override
+    Status write(ServerContext *context, ServerReader<BufferWriteRequest> *reader,
+                 BufferWriteResponse *) override
     {
-        std::lock_guard<std::recursive_mutex> lock(mutex_);
-#ifdef DEBUG
-        std::cout << "Freebuffer Request Received: " << request->buffer_id() << std::endl;
-#endif
-        // Find the buffer based on the buffer_id in the request
-        auto it = buffers_.find(request->buffer_id());
-        if (it == buffers_.end())
-        {
-            std::cerr << "Buffer not found: " << request->buffer_id() << std::endl;
-            return grpc::Status(grpc::StatusCode::NOT_FOUND, "Buffer not found.");
-        }
-        else
-        {
-
-            buffers_.erase(it); // Remove from map and auto call destructor for object as it is a unique_ptr type
-#ifdef DEBUG
-            it = buffers_.find(request->buffer_id()); // Check that buffer is free'd successfully by searching for it.
-            if (it == buffers_.end())
-            {
-                std::cout << "Buffer Successfuly Freed: " << request->buffer_id() << std::endl;
-            }
-#endif
-        }
-        return grpc::Status::OK;
+        return write_buffer(context, reader, false);
     }
 
-    /**
-     * @brief Handles a flush request from the client.
-     *
-     * This function processes a flush request by locating the buffer
-     * specified by the buffer_id in the request. If the buffer is found,
-     * it performs a flush operation on the buffer and sets the response
-     * status to 1. If the buffer is not found, it returns a NOT_FOUND
-     * gRPC status.
-     *
-     * @param context The server context for the request.
-     * @param request The flush request containing the buffer_id.
-     * @param response The response to be sent back to the client.
-     * @return grpc::Status indicating the success or failure of the operation.
-     */
-    Status flush(ServerContext *context, const FlushRequest *request, FlushResponse *response) override
+    Status write_ranges(ServerContext *context, ServerReader<BufferWriteRequest> *reader,
+                        BufferWriteResponse *) override
     {
-        std::lock_guard<std::recursive_mutex> lock(mutex_);
-        if (!ready())
-            return {grpc::StatusCode::FAILED_PRECONDITION, "The overlay has changed; reload its metadata"};
-#ifdef DEBUG
-        std::cout << "Flush Request Received: " << request->buffer_id() << std::endl;
-#endif
-        // Find the buffer based on the buffer_id in the request
-        auto it = buffers_.find(request->buffer_id());
-        if (it == buffers_.end())
-        {
-            std::cerr << "Buffer not found: " << request->buffer_id() << std::endl;
-            return grpc::Status(grpc::StatusCode::NOT_FOUND, "Buffer not found.");
-        }
-        auto buffer = it->second.get();
-        buffer->flush();
-        return grpc::Status::OK;
+        return write_buffer(context, reader, true);
     }
 
-    /**
-     * @brief Handles the invalidate request from the client.
-     *
-     * This function processes an invalidate request, which includes finding the buffer
-     * based on the buffer_id provided in the request. If the buffer is found, it is invalidated,
-     * and the response status is set to 1. If the buffer is not found, an error status is returned.
-     *
-     * @param context The server context for the request.
-     * @param request The invalidate request containing the buffer_id.
-     * @param response The response to be sent back to the client.
-     * @return grpc::Status indicating the success or failure of the operation.
-     */
-    Status invalidate(ServerContext *context, const InvalidateRequest *request, InvalidateResponse *response) override
+    Status read(ServerContext *context, const BufferReadRequest *request,
+                ServerWriter<BufferReadResponse> *writer) override
     {
-        std::lock_guard<std::recursive_mutex> lock(mutex_);
-        if (!ready())
-            return {grpc::StatusCode::FAILED_PRECONDITION, "The overlay has changed; reload its metadata"};
-#ifdef DEBUG
-        std::cout << "Invalidate Request Received: " << request->buffer_id() << std::endl;
-#endif
-        // Find the buffer based on the buffer_id in the request
-        auto it = buffers_.find(request->buffer_id());
-        if (it == buffers_.end())
-        {
-            std::cerr << "Buffer not found: " << request->buffer_id() << std::endl;
-            return grpc::Status(grpc::StatusCode::NOT_FOUND, "Buffer not found.");
-        }
-        auto buffer = it->second.get();
-        buffer->invalidate();
-        return grpc::Status::OK;
+        return read_buffer(context, request, writer, false);
     }
 
-    /**
-     * @brief Handles the request to get the physical address of a buffer.
-     *
-     * This function processes a request to retrieve the physical address of a buffer
-     * identified by its buffer ID. It searches for the buffer in the internal map
-     * and, if found, retrieves its physical address and sets it in the response.
-     * If the buffer is not found, it returns a NOT_FOUND status.
-     *
-     * @param context The server context for the request.
-     * @param request The request containing the buffer ID.
-     * @param response The response containing the physical address and status.
-     * @return grpc::Status The status of the request processing.
-     */
-    Status physical_address(ServerContext *context, const AddressRequest *request, AddressResponse *response) override
+    Status read_ranges(ServerContext *context, const BufferReadRequest *request,
+                       ServerWriter<BufferReadResponse> *writer) override
     {
-        std::lock_guard<std::recursive_mutex> lock(mutex_);
-        if (!ready())
-            return {grpc::StatusCode::FAILED_PRECONDITION, "The overlay has changed; reload its metadata"};
-#ifdef DEBUG
-        std::cout << "Physical_address Request Received: " << request->buffer_id() << std::endl;
-#endif
-        // Find the buffer based on the buffer_id in the request
-        auto it = buffers_.find(request->buffer_id());
-        if (it == buffers_.end())
-        {
-            std::cerr << "Buffer not found: " << request->buffer_id() << std::endl;
-            return grpc::Status(grpc::StatusCode::NOT_FOUND, "Buffer not found.");
-        }
-        auto buffer = it->second.get();
-        uint64_t paddr = buffer->physical_address();
-#ifdef DEBUG
-        std::cout << "Physical Address found: " << paddr << std::endl;
-#endif
-        response->set_address(paddr);
-        return grpc::Status::OK;
+        return read_buffer(context, request, writer, true);
     }
 
-    /**
-     * @brief Handles the virtual address request from the client.
-     *
-     * This function processes a request to retrieve the virtual address of a buffer
-     * identified by its buffer ID. It searches for the buffer in the internal map
-     * and, if found, retrieves its virtual address and sends it back in the response.
-     * If the buffer is not found, it returns a NOT_FOUND status.
-     *
-     * @param context The server context for the request.
-     * @param request The request containing the buffer ID.
-     * @param response The response containing the virtual address and status.
-     * @return grpc::Status The status of the request processing.
-     */
-    Status virtual_address(ServerContext *context, const AddressRequest *request, AddressResponse *response) override
+    Status freebuffer(ServerContext *, const FreeBufferRequest *request, FreeBufferResponse *) override
     {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
-        if (!ready())
-            return {grpc::StatusCode::FAILED_PRECONDITION, "The overlay has changed; reload its metadata"};
-#ifdef DEBUG
-        std::cout << "Virtual_address Request Received: " << request->buffer_id() << std::endl;
-#endif
-        // Find the buffer based on the buffer_id in the request
-        auto it = buffers_.find(request->buffer_id());
-        if (it == buffers_.end())
-        {
-            std::cerr << "Buffer not found: " << request->buffer_id() << std::endl;
-            return grpc::Status(grpc::StatusCode::NOT_FOUND, "Buffer not found.");
-        }
-        auto buffer = it->second.get();
-        uint64_t vaddr = buffer->virtual_address();
-#ifdef DEBUG
-        std::cout << "Virtual Address found: " << vaddr << std::endl;
-#endif
-        response->set_address(vaddr);
-        return grpc::Status::OK;
+        buffers_.erase(request->buffer_id());
+        return Status::OK;
     }
 
-    /**
-     * @brief Handles a cacheable request to determine if a buffer is cacheable.
-     *
-     * This function processes a cacheable request by looking up the buffer
-     * specified by the buffer_id in the request. If the buffer is found, it
-     * checks whether the buffer is cacheable and sets the response accordingly.
-     * If the buffer is not found, it returns a NOT_FOUND status.
-     *
-     * @param context The server context for the request.
-     * @param request The cacheable request containing the buffer_id.
-     * @param response The response to be populated with the cacheable status and result status.
-     * @return grpc::Status OK if the buffer is found and processed, NOT_FOUND if the buffer is not found.
-     */
-    Status cacheable(ServerContext *context, const CacheableRequest *request, CacheableResponse *response) override
+    Status flush(ServerContext *, const FlushRequest *request, FlushResponse *) override
     {
-        std::lock_guard<std::recursive_mutex> lock(mutex_);
-        if (!ready())
-            return {grpc::StatusCode::FAILED_PRECONDITION, "The overlay has changed; reload its metadata"};
-#ifdef DEBUG
-        std::cout << "Cacheable Request Received: " << std::endl;
-#endif
-        // Find the buffer based on the buffer_id in the request
-        auto it = buffers_.find(request->buffer_id());
-        if (it == buffers_.end())
-        {
-            std::cerr << "Buffer not found: " << request->buffer_id() << std::endl;
-            return grpc::Status(grpc::StatusCode::NOT_FOUND, "Buffer not found.");
-        }
-        auto buffer = it->second.get();
-        bool cacheable = buffer->cacheable();
-        response->set_cacheable(cacheable);
-        return grpc::Status::OK;
+        return use(request->buffer_id(), [](BufferRemote &buffer) {
+            buffer.flush();
+            return Status::OK;
+        });
+    }
+
+    Status invalidate(ServerContext *, const InvalidateRequest *request, InvalidateResponse *) override
+    {
+        return use(request->buffer_id(), [](BufferRemote &buffer) {
+            buffer.invalidate();
+            return Status::OK;
+        });
+    }
+
+    Status physical_address(ServerContext *, const AddressRequest *request, AddressResponse *response) override
+    {
+        return use(request->buffer_id(), [&](BufferRemote &buffer) {
+            response->set_address(buffer.physical_address());
+            return Status::OK;
+        });
+    }
+
+    Status virtual_address(ServerContext *, const AddressRequest *request, AddressResponse *response) override
+    {
+        return use(request->buffer_id(), [&](BufferRemote &buffer) {
+            response->set_address(buffer.virtual_address());
+            return Status::OK;
+        });
+    }
+
+    Status cacheable(ServerContext *, const CacheableRequest *request, CacheableResponse *response) override
+    {
+        return use(request->buffer_id(), [&](BufferRemote &buffer) {
+            response->set_cacheable(buffer.cacheable());
+            return Status::OK;
+        });
     }
 };
 
@@ -1085,6 +830,7 @@ private:
     Device remote_device_;
     InterruptManager interrupt_manager_;
     std::mutex reconfiguration_mutex_;
+    IicService* iic_service_ = nullptr;
     BufferImpl* buffers_ = nullptr;
     std::mutex device_tree_mutex_;
     static constexpr size_t max_device_tree_size_ = 1024 * 1024;
@@ -1133,7 +879,12 @@ public:
         std::lock_guard<std::mutex> lock(reconfiguration_mutex_);
         std::string generation;
         bool programmed = false;
-        auto status = buffers_->load_xclbin(context, reader, response, [&]() {
+        std::unique_lock<std::mutex> iic_guard;
+        auto status = buffers_->load_xclbin(context, reader, response, [&](bool full) {
+            generation = interrupt_manager_.invalidate();
+            iic_guard = iic_service_->reconfigure();
+            if (!full)
+                return Status::OK;
             std::lock_guard<std::mutex> lock(device_tree_mutex_);
             return clear_device_trees();
         }, programmed);
@@ -1178,6 +929,7 @@ public:
                           "Overlay changed before download setup completed");
         return Status::OK;
     }
+    void set_iic_service(IicService* service) { iic_service_ = service; }
     Status set_device_tree(ServerContext *, const remote_device::DeviceTreeRequest *request,
                            remote_device::DeviceTreeResponse *response) override
     {
@@ -1297,6 +1049,7 @@ public:
     {
         std::lock_guard<std::mutex> lock(reconfiguration_mutex_);
         const auto generation = interrupt_manager_.invalidate();
+        auto iic_guard = iic_service_->reconfigure();
         auto reconfiguration = buffers_->invalidate();
         std::ofstream file(FIRMWARE + remote_device_.get_bitstream_attrs().first);
         DownloadRequest request;
@@ -1420,6 +1173,9 @@ public:
         if (firmware) lock.lock();
         const bool defer_interrupts = request.defer_interrupts();
         const auto generation = firmware ? interrupt_manager_.invalidate() : "";
+        std::unique_lock<std::mutex> iic_guard;
+        if (firmware)
+            iic_guard = iic_service_->reconfigure();
 
         std::unique_lock<std::recursive_mutex> reconfiguration;
         if (firmware)
@@ -1512,6 +1268,8 @@ void RunServer(uint16_t port)
     MMIOImpl mmio_service;                  // Create MMIO rpc handler
     BufferImpl buffer_service;              // Create Buffer rpc handler
     GPIOImpl gpio_service;                  // Create Gpio rpc handler
+    IicService iic_service;
+    remote_device_service.set_iic_service(&iic_service);
 #ifdef RFSOC
     XrfclkImpl xrfclk_service;              // Create Xrfclk rpc handler
     XrfdcImpl xrfdc_service;                // Create Xrfdc rpc handler
@@ -1528,6 +1286,7 @@ void RunServer(uint16_t port)
     builder.RegisterService(&mmio_service);
     builder.RegisterService(&buffer_service);
     builder.RegisterService(&gpio_service);
+    builder.RegisterService(&iic_service);
 #ifdef RFSOC
     builder.RegisterService(&xrfclk_service);
     builder.RegisterService(&xrfdc_service);

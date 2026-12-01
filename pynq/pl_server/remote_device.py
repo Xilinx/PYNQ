@@ -12,6 +12,7 @@ import numpy as np
 
 import pynq._3rdparty.tinynumpy as tnp
 from pynq.devicetree import SYSTEM_DEVICE_TREE_PATH, DeviceTreeSegment
+from pynq.remote.buffer import RemoteBuffer
 from .arch import VersalArch, ZynqArch, ZynqUltrascaleArch, _arch_class
 from .device import Device
 from .embedded_device import (
@@ -28,7 +29,7 @@ from .global_state import (
 from pynq.remote import (
     remote_device_pb2_grpc, remote_device_pb2,
     mmio_pb2_grpc, mmio_pb2,
-    buffer_pb2_grpc, buffer_pb2,
+    buffer_pb2_grpc,
     gpio_pb2_grpc, gpio_pb2,
 )
 
@@ -686,48 +687,10 @@ class RemoteDevice(Device):
         expected = kwargs.pop("overlay_marker", self._remote_state[1] or "")
         if expected != (self._remote_state[1] or ""):
             raise RuntimeError("The memory belongs to a replaced overlay")
-        cacheable = 1  # always cacheable for remote buffers
-        elements = 1
-        try:
-            for s in shape:
-                elements *= s
-        except TypeError:
-            elements = shape
-        dtype = np.dtype(dtype)
-        size = elements * dtype.itemsize
-        response = self._stub['buffer'].allocate(
-            buffer_pb2.AllocateRequest(size=size,
-                                       dtype=dtype.str,
-                                       cacheable=bool(cacheable),
-                                       **({"memory_group": memory_group}
-                                          if memory_group is not None else {}),
-                                       overlay_marker=expected,
-                                       )
+        return RemoteBuffer._allocate(
+            self._stub['buffer'], self, shape, dtype,
+            memory_group=memory_group, overlay_marker=expected,
         )
-        if response.msg or not response.buffer_id:
-            raise RuntimeError(response.msg or "Remote allocation failed")
-        buffer_id = response.buffer_id
-        if memory_group is not None and (
-                not response.HasField("memory_group") or
-                response.memory_group != memory_group):
-            try:
-                cleanup = self._stub['buffer'].freebuffer(
-                    buffer_pb2.FreeBufferRequest(buffer_id=buffer_id), timeout=5)
-                if cleanup.msg:
-                    raise RuntimeError(cleanup.msg)
-            except Exception as error:
-                raise RuntimeError(
-                    "Named allocation requires a matching remote image; "
-                    "the unverified allocation could not be released") from error
-            raise RuntimeError("Named allocation requires a matching remote image")
-        ar = RemoteBuffer(
-            shape,
-            dtype,
-            stub=self._stub['buffer'],
-            device=self,
-            buffer_id=buffer_id,
-        )
-        return ar
 
 
 class RemoteZynqDevice(ZynqArch, RemoteDevice):
@@ -1314,190 +1277,3 @@ class RemoteMMIO:
 
         if response.msg:
             raise RuntimeError(response.msg)
-
-
-class RemoteBuffer(np.ndarray):
-    """A subclass of numpy.ndarray which represents memory allocated
-    on a remote device. The buffer operates on a local cache and
-    requires explicit synchronization with the remote device using
-    `sync_to_device` and `sync_from_device`. The DMA driver handles
-    this automatically when using the `transfer` method 
-    
-    As physically contiguous memory is a limited resource on remote 
-    devices, it is strongly recommended to free the underlying 
-    buffer with `del` when the buffer is no longer needed. 
-    Alternatively a `with` statement can be used to automatically 
-    free the memory at the end of the scope.
-
-    This class should not be constructed directly and instead
-    created using `RemoteDevice.allocate()`.
-
-    Attributes
-    ----------
-    device_address: int
-        The physical address of the buffer on the remote device.
-    coherent: bool
-        Whether the buffer is cache coherent. Always set to False for RemoteBuffer.
-    stub: grpc stub
-        gRPC stub for buffer operations.
-    buffer_id: int
-        Unique identifier for the remote buffer.
-    freed: bool
-        Indicates whether the buffer has been freed.
-    device: RemoteDevice
-        The remote device associated with this buffer.
-
-    """
-
-    def __new__(cls, shape, dtype, stub, buffer_id, device=None, coherent=False):
-        """
-        Create a new RemoteBuffer instance.
-
-        Parameters
-        ----------
-        shape : tuple
-            Shape of the buffer.
-        dtype : str or numpy.dtype
-            Data type of the buffer.
-        stub : grpc stub
-            gRPC stub for buffer operations.
-        buffer_id : int
-            Unique identifier for the remote buffer.
-        device : RemoteDevice, optional
-            The remote device associated with this buffer. Default is None.
-        coherent : bool, optional
-            Whether the buffer is cache coherent. Default is False.
-
-        Returns
-        -------
-        RemoteBuffer
-            A new instance of the RemoteBuffer class.
-        """
-        self = super().__new__(cls, shape, dtype)
-        self.stub = stub
-        self.buffer_id = buffer_id
-        self.coherent = False  # Always set to False for RemoteBuffer
-        self.freed = False
-        self.device = device
-        return self
-
-    def __array_finalize__(self, obj):
-        if isinstance(obj, RemoteBuffer):
-            self.coherent = obj.coherent
-            self.stub = obj.stub
-            self.buffer_id = obj.buffer_id
-            self.device = obj.device
-        else:
-            self.stub = None
-            self.buffer_id = None
-            self.coherent = None
-
-    def __del__(self):
-        if hasattr(self, 'freed') and not self.freed:
-            try:
-                self.freebuffer()
-            except Exception:
-                pass
-    
-
-    def freebuffer(self):
-        """Free the remote buffer memory
-        
-        Explicitly releases the buffer memory on the remote device.
-        Called automatically by destructor.
-        """
-        if not self.freed:
-            self.freed = True
-            response = self.stub.freebuffer(
-                buffer_pb2.FreeBufferRequest(buffer_id=self.buffer_id)
-            )
-            if response.msg:
-                raise RuntimeError(response.msg)
-
-    def flush(self):
-        """Flush local changes to the remote buffer."""
-        data_bytes = self.tobytes()
-        total_size = len(data_bytes)
-
-        def request_iterator():
-            CHUNK_SIZE = 2 * 1024 * 1024  # 2MB chunks
-            for i in range(0, total_size, CHUNK_SIZE):
-                chunk = data_bytes[i:i + CHUNK_SIZE]
-                yield buffer_pb2.BufferWriteRequest(
-                    buffer_id=self.buffer_id,
-                    data=chunk
-                )
-
-        response = self.stub.write(request_iterator())
-        if response.msg:
-            raise RuntimeError(response.msg)
-
-        # Perform a FlushRequest to sync PS and PL
-        response = self.stub.flush(
-            buffer_pb2.FlushRequest(buffer_id=self.buffer_id)
-        )
-        if response.msg:
-            raise RuntimeError(response.msg)
-
-    def invalidate(self):
-        """Invalidate the local cache and sync from the remote buffer."""
-        # Perform an InvalidateRequest to sync PS and PL
-        response = self.stub.invalidate(
-            buffer_pb2.InvalidateRequest(buffer_id=self.buffer_id)
-        )
-        if response.msg:
-            raise RuntimeError(response.msg)
-
-        # Perform a BufferReadRequest to update the local cache
-        request = buffer_pb2.BufferReadRequest(buffer_id=self.buffer_id)
-        response_stream = self.stub.read(request)
-
-        data_bytes = b""
-        for response in response_stream:
-            data_bytes += response.data
-
-        flat_data = np.frombuffer(data_bytes, dtype=self.dtype)
-        self[:] = flat_data.reshape(self.shape)
-
-    def sync_to_device(self):
-        """Copy the contents of the local buffer to the remote device."""
-        self.flush()
-
-    def sync_from_device(self):
-        """Copy the contents of the remote buffer to the local buffer."""
-        self.invalidate()
-
-    @property
-    def cacheable(self):
-        return not self.coherent
-        
-    @property
-    def physical_address(self):
-        response = self.stub.physical_address(
-            buffer_pb2.AddressRequest(buffer_id=self.buffer_id)
-        )
-        if response.msg:
-            raise RuntimeError(response.msg)
-        return response.address
-    
-    @property
-    def device_address(self):
-        return self.physical_address 
-
-    @property
-    def virtual_address(self):
-        response = self.stub.virtual_address(
-            buffer_pb2.AddressRequest(buffer_id=self.buffer_id)
-        )
-        if response.msg:
-            raise RuntimeError(response.msg)
-        return response.address
-    
-    def __enter__(self):
-        """Enter the runtime context related to this object."""
-        return self
-
-    def __exit__(self, exc_type, exc_value, traceback):
-        """Exit the runtime context and release the buffer."""
-        self.freebuffer()
-        return 0

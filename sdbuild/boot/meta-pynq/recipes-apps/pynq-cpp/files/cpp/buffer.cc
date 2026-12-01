@@ -84,9 +84,14 @@ char* XrtBufferManager::map_bo(xrt::bo &bo, bool write)
 
 void XrtBufferManager::flush_bo(xrt::bo &bo)
 {
+    flush_bo(bo, bo.size(), 0);
+}
+
+void XrtBufferManager::flush_bo(xrt::bo &bo, size_t size, size_t offset)
+{
     try
     {
-        bo.sync(xclBOSyncDirection::XCL_BO_SYNC_BO_TO_DEVICE);
+        bo.sync(xclBOSyncDirection::XCL_BO_SYNC_BO_TO_DEVICE, size, offset);
     }
     catch (const std::exception &e)
     {
@@ -96,9 +101,14 @@ void XrtBufferManager::flush_bo(xrt::bo &bo)
 
 void XrtBufferManager::invalidate_bo(xrt::bo &bo)
 {
+    invalidate_bo(bo, bo.size(), 0);
+}
+
+void XrtBufferManager::invalidate_bo(xrt::bo &bo, size_t size, size_t offset)
+{
     try
     {
-        bo.sync(xclBOSyncDirection::XCL_BO_SYNC_BO_FROM_DEVICE);
+        bo.sync(xclBOSyncDirection::XCL_BO_SYNC_BO_FROM_DEVICE, size, offset);
     }
     catch (const std::exception &e)
     {
@@ -145,9 +155,25 @@ void BufferRemote::flush()
     manager_.flush_bo(bo_);
 }
 
+void BufferRemote::flush(size_t size, size_t offset)
+{
+    if (offset > size_ || size > size_ - offset)
+        throw std::invalid_argument("Flush exceeds the buffer range");
+    if (size)
+        manager_.flush_bo(bo_, size, offset);
+}
+
 void BufferRemote::invalidate()
 {
     manager_.invalidate_bo(bo_);
+}
+
+void BufferRemote::invalidate(size_t size, size_t offset)
+{
+    if (offset > size_ || size > size_ - offset)
+        throw std::invalid_argument("Invalidate exceeds the buffer range");
+    if (size)
+        manager_.invalidate_bo(bo_, size, offset);
 }
 
 void BufferRemote::sync_to_device()
