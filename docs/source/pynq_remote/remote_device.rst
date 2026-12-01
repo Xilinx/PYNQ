@@ -6,7 +6,7 @@ The RemoteDevice Class
 The ``RemoteDevice`` class enables controlling PYNQ boards over network connections using gRPC. It provides bitstream downloading, memory allocation and MMIO operations through remote procedure calls.
 
 See :doc:`buffer` for allocating and synchronizing memory on a remote board.
-The device handles .bit, .bin, .xsa and .pdi files, with metadata parsing and
+The device handles .bit, .bin, .xsa, .pdi and .xclbin files, with metadata parsing and
 caching on the host.
 
 Remote devices can be configured through the ``PYNQ_REMOTE_DEVICES`` environment
@@ -137,6 +137,32 @@ Some class-level interfaces select a board differently:
   remote overlay.
 * ``PL`` describes ``Device.active_device``. Use ``overlay.ip_dict`` to inspect
   a particular overlay.
+
+XCLBIN Files and Memory Banks
+-----------------------------
+
+An XCLBIN file can supply both the programming image and memory metadata for
+an overlay. A standalone ``.xclbin`` must contain a BITSTREAM or PDI section.
+A metadata-only XCLBIN can accompany a ``.bit`` or ``.pdi`` file with the same
+name. Load either through ``Overlay`` with the selected remote device.
+
+Use ``overlay.mem_dict`` to inspect the memories in a design. Pass a memory
+object as ``target`` to allocate a buffer in that bank. For example, if the
+overlay contains a memory named ``ddr4_0``:
+
+.. code-block:: python
+
+   buffer = pynq.allocate((1024,), dtype="u4", target=overlay.ddr4_0)
+
+The board image must make the selected memory available to XRT. PYNQ rejects
+unavailable banks and allocations outside the selected memory's address range.
+Without ``target``, allocation uses ``Device.active_device`` and its default memory.
+
+A full overlay download invalidates the board's existing remote buffers,
+including buffers held by other clients. Obtain new memory objects and buffers
+after replacing an overlay or rebooting the board. Partial overlays must retain
+the full overlay's memory topology. Free remote buffers before downloading
+a partial overlay.
 
 API Reference
 -------------

@@ -17,6 +17,8 @@ SRC_URI = "file://cpp/CMakeLists.txt \
            file://cpp/pynq-remote.cc \
            file://cpp/device.cc \
            file://cpp/device.h \
+           file://cpp/xclbin.cc \
+           file://cpp/xclbin.h \
            file://cpp/mmio.cc \
            file://cpp/mmio.h \
            file://cpp/buffer.cc \

@@ -6,6 +6,7 @@ service RemoteDevice {
     rpc interrupt_state(InterruptStateRequest) returns (InterruptStateResponse) {}
     rpc interrupts(stream InterruptRequest) returns (stream InterruptResponse) {}
     rpc complete_download(CompleteDownloadRequest) returns (CompleteDownloadResponse) {}
+    rpc load_xclbin(stream XclbinRequest) returns (XclbinResponse) {}
     rpc set_bitstream_attrs(SetBitstreamAttrsRequest) returns (SetBitstreamAttrsResponse) {}
     rpc download (stream DownloadRequest) returns (DownloadResponse) {}
     rpc set_pl_clk(SetPlClkRequest) returns (SetPlClkResponse) {}
@@ -45,6 +46,30 @@ message InterruptResponse {
     uint64 subscription = 2;
     uint64 sequence = 3;
     string message = 4;
+}
+
+message RegisterUpdate {
+    uint64 address = 1;
+    uint32 value = 2;
+}
+
+message XclbinRequest {
+    bytes data = 1;
+    bytes firmware_data = 2;
+    string topology = 3;
+    bool prepare_only = 4;
+    string firmware_name = 5;
+    bool partial = 6;
+    string expected_marker = 7;
+    string marker = 8;
+    repeated uint64 shutdown_addresses = 9;
+    repeated RegisterUpdate registers = 10;
+}
+
+message XclbinResponse {
+    bytes data = 1;
+    bool loaded = 2;
+    string interrupt_generation = 3;
 }
 
 //Add ReadFileRequest/Response

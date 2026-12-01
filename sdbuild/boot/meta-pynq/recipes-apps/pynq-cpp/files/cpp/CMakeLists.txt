@@ -236,6 +236,7 @@ add_library(pynq
   buffer.cc
   mmio.cc
   device.cc
+  xclbin.cc
   gpio.cc
   iic.cc
   ${RFSOC_SOURCES}

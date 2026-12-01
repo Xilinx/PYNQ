@@ -58,7 +58,7 @@ class RemoteBuffer(np.ndarray):
     """
 
     @classmethod
-    def _allocate(cls, stub, device, shape, dtype):
+    def _allocate(cls, stub, device, shape, dtype, *, memory_group=None, overlay_marker=""):
         elements = 1
         try:
             for s in shape:
@@ -72,12 +72,19 @@ class RemoteBuffer(np.ndarray):
         if size <= 0:
             raise ValueError("Remote buffer size must be positive")
         response = stub.allocate(
-            buffer_pb2.AllocateRequest(size=size, dtype=dtype.str, cacheable=True)
+            buffer_pb2.AllocateRequest(
+                size=size, dtype=dtype.str, cacheable=True,
+                memory_group=memory_group, overlay_marker=overlay_marker,
+            )
         )
         if response.msg or not response.buffer_id:
             raise RuntimeError(response.msg or "Remote allocation failed")
         buffer_id = response.buffer_id
         try:
+            if memory_group is not None and (
+                not response.HasField("memory_group") or response.memory_group != memory_group
+            ):
+                raise RuntimeError("Named allocation requires a matching remote image")
             return cls(shape, dtype, stub=stub, device=device, buffer_id=buffer_id)
         except BaseException as error:
             try:

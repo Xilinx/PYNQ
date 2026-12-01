@@ -1,27 +1,28 @@
 import os
+from copy import deepcopy
+import json
 import posixpath
 from pathlib import Path
 import pickle
 import re
 import datetime
 import warnings
+import uuid
 import numpy as np
 
 import pynq._3rdparty.tinynumpy as tnp
 from pynq.devicetree import SYSTEM_DEVICE_TREE_PATH, DeviceTreeSegment
-from pynqmetadata.views.runtime import RuntimeMetadataParser
-from pynqmetadata.frontends import Metadata
 from pynq.remote.buffer import RemoteBuffer
 from .arch import VersalArch, ZynqArch, ZynqUltrascaleArch, _arch_class
 from .device import Device
 from .embedded_device import (
-    _unify_dictionaries, DEFAULT_XCLBIN, CacheMetadataError,
-    BitstreamHandler, bit2bin,
+    DEFAULT_XCLBIN,
+    BitstreamHandler, XclbinHandler, bit2bin, _ip_to_topology,
 )
 from .global_state import (
     GlobalState,
     save_global_state, load_global_state,
-    global_state_file_exists, check_global_state,
+    global_state_file_exists, check_global_state, clear_global_state,
     _get_metadata_path,
     bitstream_hash
 )
@@ -69,67 +70,19 @@ class RemoteBitstreamHandler(BitstreamHandler):
     """Remote bitstream handler for processing bitstreams on remote devices
     
     Extends BitstreamHandler to handle bitstream parsing and metadata extraction
-    for remote PYNQ devices. Uses default XCLBIN data for remote operations.
+    for remote PYNQ devices. Synthetic XCLBIN metadata is generated on the board.
     """
     
-    def __init__(self, filepath, device_tag=""):
+    def __init__(self, filepath, device_tag="", device=None):
         super().__init__(filepath, device_tag)
+        self.device = device
 
-    def get_parser(self, partial:bool=False):
-        """Returns a parser object for the remote bitstream
+    def is_xsa(self):
+        return self._filepath.suffix == ".xsa"
 
-        The returned object contains all of the data that
-        was processed from both the HWH and Xclbin metadata
-        attached to the object. For remote devices, uses
-        default XCLBIN data instead of creating synthetic data.
+    def _create_xclbin(self, parser, partial=False):
+        return self.device._generate_xclbin(parser, partial)
 
-        Parameters
-        ----------
-        partial : bool, optional
-            Whether this is a partial reconfiguration bitstream.
-            Default is False.
-
-        Returns
-        -------
-        parser : object or None
-            Parser object containing metadata, or None if parsing fails
-        """
-        from .hwh_parser import HWH
-        from .xclbin_parser import XclBin
-
-        hwh_data = self.get_hwh_data()
-        xclbin_data = DEFAULT_XCLBIN
-        is_xsa = self.is_xsa()
-        self._xsa_bitstream_file = None
-        if hwh_data is not None and not is_xsa:
-
-            if partial:
-                parser = HWH(hwh_data=hwh_data)
-            else:
-                try:
-                    parser = self._get_cache() 
-                except CacheMetadataError:
-                    parser = RuntimeMetadataParser(Metadata(input=str(self._filepath.with_suffix(".hwh"))))
-                except:
-                    raise RuntimeError(f"Unable to parse metadata")
-
-            xclbin_parser = XclBin(xclbin_data=xclbin_data)
-            _unify_dictionaries(parser, xclbin_parser)
-
-            if not partial:
-                parser.refresh_hierarchy_dict()
-        elif is_xsa:
-            parser = RuntimeMetadataParser(Metadata(input=str(self._filepath)))
-            xclbin_parser = XclBin(xclbin_data=xclbin_data)
-            _unify_dictionaries(parser, xclbin_parser)
-            parser.refresh_hierarchy_dict()
-            self._xsa_bitstream_file = parser.xsa._primaryProgrammableImagePath()
-        else:
-            return None
-        parser.bin_data = self.get_bin_data()
-        parser.xclbin_data = xclbin_data
-        parser.dtbo_data = self.get_dtbo_data()
-        return parser
 
 class RemoteBitfileHandler(RemoteBitstreamHandler):
     def get_bin_data(self):
@@ -143,6 +96,13 @@ class RemoteBinfileHandler(RemoteBitstreamHandler):
 class RemotePdifileHandler(RemoteBinfileHandler):
     pass
 
+class RemoteXclbinHandler(RemoteBitstreamHandler, XclbinHandler):
+    def __init__(self, filepath, device_tag="", device=None):
+        XclbinHandler.__init__(self, filepath)
+        self._device_tag = device_tag
+        self.device = device
+
+
 class RemoteXsafileHandler(RemoteBitstreamHandler):
     def get_bin_data(self):
         if self._xsa_bitstream_file is None:
@@ -155,14 +115,35 @@ _bitstream_handlers = {
     ".bin": RemoteBinfileHandler,
     ".xsa": RemoteXsafileHandler,
     ".pdi": RemotePdifileHandler,
+    ".xclbin": RemoteXclbinHandler,
 }
 
 
-def _get_bitstream_handler(bitfile_name, device_tag=""):
+def _get_bitstream_handler(bitfile_name, device_tag="", device=None):
     filetype = Path(bitfile_name).suffix
     if filetype not in _bitstream_handlers:
         raise RuntimeError("Unknown file format")
-    return _bitstream_handlers[filetype](bitfile_name, device_tag)
+    return _bitstream_handlers[filetype](bitfile_name, device_tag, device)
+
+
+class _RegisterUpdates:
+    def __init__(self, device):
+        self.device = device
+        self.values = {}
+        self.updates = {}
+
+    def has_capability(self, capability):
+        return capability == "REGISTER_RW"
+
+    def read_registers(self, address, length):
+        if address not in self.values:
+            self.values[address] = self.device.mmap(address, length).read()
+        return self.values[address].to_bytes(length, "little")
+
+    def write_registers(self, address, data):
+        self.values[address] = int.from_bytes(data, "little")
+        self.updates[address] = self.values[address]
+
 
 class RemoteDevice(Device):
     """Device class for interacting with remote PYNQ devices via gRPC
@@ -171,7 +152,7 @@ class RemoteDevice(Device):
     It provides bitstream downloading, memory allocation, MMIO operations,
     and other PYNQ functionality through gRPC remote procedure calls.
 
-    The device supports .bit, .bin, .xsa and .pdi files. Metadata parsing and
+    The device supports .bit, .bin, .xsa, .pdi and .xclbin files. Metadata parsing and
     caching run on the host; AXI port widths are configured on the board.
 
     Constructing `RemoteDevice` returns the subclass for the board's
@@ -405,7 +386,7 @@ class RemoteDevice(Device):
                     generation = ""
                 else:
                     raise
-        parser = _get_bitstream_handler(bitfile_name, self._state_tag).get_parser(partial=partial)
+        parser = _get_bitstream_handler(bitfile_name, self._state_tag, self).get_parser(partial=partial)
         if parser is None:
             raise RuntimeError("Unable to find metadata for bitstream")
         if not partial:
@@ -480,17 +461,72 @@ class RemoteDevice(Device):
         return RemoteMemory(self, description)
 
     def _prepare_download(self, bitstream):
-        if not bitstream.binfile_name:
-            bitstream.binfile_name = Path(bitstream.bitfile_name).stem + ".bin"
         session = self.__dict__.pop("_remote_interrupt_session", None)
         if session is not None:
             session.close()
-        self._stub['device'].set_bitstream_attrs(
-            remote_device_pb2.SetBitstreamAttrsRequest(
-                binfile_name=bitstream.binfile_name,
-                partial=bitstream.partial,
-            )
-        )
+
+    def _load_xclbin(self, data, firmware=b"", **attributes):
+        def requests():
+            yield remote_device_pb2.XclbinRequest(**attributes)
+            chunk_size = 2 * 1024 * 1024
+            for offset in range(0, len(data), chunk_size):
+                yield remote_device_pb2.XclbinRequest(data=data[offset:offset + chunk_size])
+            for offset in range(0, len(firmware), chunk_size):
+                yield remote_device_pb2.XclbinRequest(
+                    firmware_data=firmware[offset:offset + chunk_size])
+
+        try:
+            return self._stub["device"].load_xclbin(requests())
+        except grpc.RpcError as error:
+            if error.code() == grpc.StatusCode.UNIMPLEMENTED:
+                raise RuntimeError("Update the remote image for XCLBIN support") from error
+            raise
+
+    def _generate_xclbin(self, parser, partial=False):
+        if partial:
+            self._validate_partial_memory(parser)
+            return self._active_xclbin_data
+        memories = {name: deepcopy(memory) for name, memory in parser.mem_dict.items()
+                    if "phys_addr" in memory and name != "PSDDR"}
+        topology = _ip_to_topology(memories)
+        regions = re.findall(rb"^[ \t]*([0-9a-fA-F]+)-([0-9a-fA-F]+) : System RAM$",
+                             self.read_file("/proc/iomem"), re.MULTILINE)
+        regions = [(int(start, 16), int(end, 16)) for start, end in regions]
+        if not regions or not any(end for _, end in regions):
+            raise RuntimeError("Cannot determine the remote board's physical PS memory range")
+        start = min(start for start, _ in regions)
+        end = max(end for _, end in regions) + 1
+        psddr = topology["mem_topology"]["m_mem_data"][0]
+        psddr["m_base_address"] = start
+        psddr["m_sizeKB"] = (end - start) // 1024
+        return self._load_xclbin(
+            DEFAULT_XCLBIN, prepare_only=True, topology=json.dumps(topology)).data
+
+    def _validate_partial_memory(self, parser):
+        if not hasattr(self, "_active_xclbin_data"):
+            raise RuntimeError("Load the full overlay before a partial overlay")
+        if getattr(parser, "xclbin_data", None) is not None:
+            from .xclbin_parser import parse_xclbin_header
+            from pynq._3rdparty.xclbin import AXLF_SECTION_KIND
+            candidate, _ = parse_xclbin_header(parser.xclbin_data)
+            active, _ = parse_xclbin_header(self._active_xclbin_data)
+            for kind in (AXLF_SECTION_KIND.MEM_TOPOLOGY, AXLF_SECTION_KIND.GROUP_TOPOLOGY):
+                if bytes(candidate.get(kind, b"")) != bytes(active.get(kind, b"")):
+                    raise RuntimeError("Partial overlays cannot change the memory topology")
+        memories = {(m.get("phys_addr", m.get("base_address")),
+                     m.get("addr_range", m.get("size"))) for m in self.mem_dict.values()}
+        for memory in parser.mem_dict.values():
+            region = (memory.get("phys_addr", memory.get("base_address")),
+                      memory.get("addr_range", memory.get("size")))
+            if not memory.get("dfx") and region not in memories:
+                raise RuntimeError("Partial overlays cannot change the memory topology")
+
+    def _axi_register_updates(self, parser):
+        pending = _RegisterUpdates(self)
+        if isinstance(self, ZynqUltrascaleArch):
+            ZynqUltrascaleArch.set_axi_port_width(pending, parser)
+        return [remote_device_pb2.RegisterUpdate(address=address, value=value)
+                for address, value in pending.updates.items()]
 
     def download(self, bitstream, parser=None):
         """Download bitstream to the remote FPGA device
@@ -511,42 +547,52 @@ class RemoteDevice(Device):
         if parser is None:
             from .xclbin_parser import XclBin
             parser = XclBin(xclbin_data=DEFAULT_XCLBIN)
-            
-        bin_data = getattr(parser, "bin_data", None)
-        if bin_data is None:
-            bin_data = _get_bitstream_handler(bitstream.bitfile_name).get_bin_data()
-        self.write_file(FIRMWARE + bitstream.binfile_name, bin_data)
-
-        if not bitstream.partial:
-            self.clear_devicetree()
-            self.shutdown()
-            self.gen_cache(bitstream, parser)
-            flag = "0"
-        else:
-            flag = "1"
-
-        self.write_file(BS_FPGA_MAN_FLAGS, flag.encode())
-        download = self.write_file(BS_FPGA_MAN, bitstream.binfile_name.encode())
-        if not bitstream.partial:
-            token = ""
-            if global_state_file_exists(self._state_tag):
-                token = load_global_state(self._state_tag).timestamp
-            self.write_file(PL_MARKER, token.encode())
-            self._remote_state = (self._boot_id(), token)
-
-        self.set_axi_port_width(parser)
-        if download.interrupt_generation:
-            self._stub['device'].complete_download(
-                remote_device_pb2.CompleteDownloadRequest(generation=download.interrupt_generation),
-                timeout=5,
+        if bitstream.partial:
+            self._validate_partial_memory(parser)
+        data = self._active_xclbin_data if bitstream.partial else parser.xclbin_data
+        self._load_xclbin(data, prepare_only=True)
+        firmware = getattr(parser, "bin_data", None)
+        if firmware is None:
+            firmware = _get_bitstream_handler(bitstream.bitfile_name).get_bin_data()
+        if not firmware:
+            raise RuntimeError("The overlay has no supported programming image")
+        self.check_state()
+        shutdown = []
+        if global_state_file_exists(self._state_tag):
+            state = load_global_state(self._state_tag)
+            shutdown = [ip.base_addr for ip in state.shutdown_ips.values()]
+        expected_marker = self._remote_state[1] or ""
+        marker = uuid.uuid4().hex
+        try:
+            result = self._load_xclbin(
+                data, firmware=firmware,
+                firmware_name=Path(bitstream.bitfile_name).stem + ".bin",
+                partial=bitstream.partial, expected_marker=expected_marker,
+                marker=marker, shutdown_addresses=shutdown,
+                registers=self._axi_register_updates(parser),
             )
-        self._interrupt_generation = download.interrupt_generation or None
+            if not result.loaded:
+                raise RuntimeError("Remote XCLBIN loading did not complete")
+        except BaseException:
+            clear_global_state(self._state_tag)
+            self.__dict__.pop("_active_xclbin_data", None)
+            self.timestamp = ""
+            self.bitfile_name = ""
+            raise
+        self._interrupt_generation = result.interrupt_generation or None
+        if not bitstream.partial:
+            self._active_xclbin_data = data
+            self.gen_cache(bitstream, parser)
+            state = load_global_state(self._state_tag)
+            state.timestamp = marker
+            save_global_state(state, self._state_tag)
+            self._remote_state = (self._boot_id(), marker)
         self._cache_metadata(parser)
         super().post_download(bitstream, parser, self.name)
         if not bitstream.partial:
             self.parser = parser
             self.systemgraph = getattr(parser, "systemgraph", None)
-    
+
     def _boot_id(self):
         return self.read_file(BOOT_ID).decode("utf-8").strip()
 
@@ -587,6 +633,7 @@ class RemoteDevice(Device):
             self.__dict__.pop("_interrupt_generation", None)
             self.timestamp = ""
             self.bitfile_name = ""
+            self.__dict__.pop("_active_xclbin_data", None)
             self.parser = None
             self.systemgraph = None
             self.clear_dict()
@@ -631,9 +678,19 @@ class RemoteDevice(Device):
             Whether buffer should be cacheable (0=non-cacheable, 1=cacheable).
             For remote buffers, this is always set to 1.
         **kwargs
-            Additional keyword arguments (currently unused)
+            Additional memory-allocation options.
         """
-        return RemoteBuffer._allocate(self._stub['buffer'], self, shape, dtype)
+        self.check_state()
+        memory_group = kwargs.pop("memidx", None)
+        if memory_group is not None and (not isinstance(memory_group, int) or memory_group < 0):
+            raise ValueError("Memory index must be a nonnegative integer")
+        expected = kwargs.pop("overlay_marker", self._remote_state[1] or "")
+        if expected != (self._remote_state[1] or ""):
+            raise RuntimeError("The memory belongs to a replaced overlay")
+        return RemoteBuffer._allocate(
+            self._stub['buffer'], self, shape, dtype,
+            memory_group=memory_group, overlay_marker=expected,
+        )
 
 
 class RemoteZynqDevice(ZynqArch, RemoteDevice):
@@ -695,11 +752,7 @@ class RemoteDeviceTreeSegment(DeviceTreeSegment):
 
 
 class RemoteMemory:
-    """Remote Memory placeholder class
-
-    Placeholder implementation for the memories of an overlay on remote
-    devices. Allocating into a specific memory is not yet implemented for
-    remote PYNQ devices, so buffers are allocated in the default memory.
+    """Memory bank belonging to an overlay on a remote device.
 
     Parameters
     ----------
@@ -711,14 +764,15 @@ class RemoteMemory:
 
     def __init__(self, device, desc):
         self.device = device
-        self.desc = desc or {}
+        self.device.check_state()
+        self.desc = deepcopy(desc) if desc is not None else {}
+        self._state = self.device._remote_state
         self.idx = self.desc.get("idx")
         self.size = self.desc.get("size", self.desc.get("addr_range"))
         self.base_address = self.desc.get("base_address", self.desc.get("phys_addr"))
-        warnings.warn(
-            "Allocating into a specific memory is not yet implemented for "
-            "remote devices; using the default memory instead."
-        )
+        if desc is not None and ("idx" not in self.desc or
+                                 self.desc.get("streaming") or not self.desc.get("used", True)):
+            raise RuntimeError("The selected memory does not support allocation")
 
     def allocate(self, shape, dtype, **kwargs):
         """Create a new buffer in the memory
@@ -731,7 +785,11 @@ class RemoteMemory:
             Data type of the array
 
         """
-        return self.device.allocate(shape, dtype, **kwargs)
+        self.device.check_state()
+        if self._state != self.device._remote_state:
+            raise RuntimeError("The memory belongs to a replaced overlay")
+        return self.device.allocate(shape, dtype, memidx=self.idx,
+                                    overlay_marker=self._state[1] or "", **kwargs)
 
 
 class RemoteGPIO:

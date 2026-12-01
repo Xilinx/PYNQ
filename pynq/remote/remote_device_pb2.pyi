@@ -86,6 +86,48 @@ class InterruptResponse(_message.Message):
     message: str
     def __init__(self, event: _Optional[_Union[InterruptResponse.Event, str]] = ..., subscription: _Optional[int] = ..., sequence: _Optional[int] = ..., message: _Optional[str] = ...) -> None: ...
 
+class RegisterUpdate(_message.Message):
+    __slots__ = ("address", "value")
+    ADDRESS_FIELD_NUMBER: _ClassVar[int]
+    VALUE_FIELD_NUMBER: _ClassVar[int]
+    address: int
+    value: int
+    def __init__(self, address: _Optional[int] = ..., value: _Optional[int] = ...) -> None: ...
+
+class XclbinRequest(_message.Message):
+    __slots__ = ("data", "firmware_data", "topology", "prepare_only", "firmware_name", "partial", "expected_marker", "marker", "shutdown_addresses", "registers")
+    DATA_FIELD_NUMBER: _ClassVar[int]
+    FIRMWARE_DATA_FIELD_NUMBER: _ClassVar[int]
+    TOPOLOGY_FIELD_NUMBER: _ClassVar[int]
+    PREPARE_ONLY_FIELD_NUMBER: _ClassVar[int]
+    FIRMWARE_NAME_FIELD_NUMBER: _ClassVar[int]
+    PARTIAL_FIELD_NUMBER: _ClassVar[int]
+    EXPECTED_MARKER_FIELD_NUMBER: _ClassVar[int]
+    MARKER_FIELD_NUMBER: _ClassVar[int]
+    SHUTDOWN_ADDRESSES_FIELD_NUMBER: _ClassVar[int]
+    REGISTERS_FIELD_NUMBER: _ClassVar[int]
+    data: bytes
+    firmware_data: bytes
+    topology: str
+    prepare_only: bool
+    firmware_name: str
+    partial: bool
+    expected_marker: str
+    marker: str
+    shutdown_addresses: _containers.RepeatedScalarFieldContainer[int]
+    registers: _containers.RepeatedCompositeFieldContainer[RegisterUpdate]
+    def __init__(self, data: _Optional[bytes] = ..., firmware_data: _Optional[bytes] = ..., topology: _Optional[str] = ..., prepare_only: bool = ..., firmware_name: _Optional[str] = ..., partial: bool = ..., expected_marker: _Optional[str] = ..., marker: _Optional[str] = ..., shutdown_addresses: _Optional[_Iterable[int]] = ..., registers: _Optional[_Iterable[_Union[RegisterUpdate, _Mapping]]] = ...) -> None: ...
+
+class XclbinResponse(_message.Message):
+    __slots__ = ("data", "loaded", "interrupt_generation")
+    DATA_FIELD_NUMBER: _ClassVar[int]
+    LOADED_FIELD_NUMBER: _ClassVar[int]
+    INTERRUPT_GENERATION_FIELD_NUMBER: _ClassVar[int]
+    data: bytes
+    loaded: bool
+    interrupt_generation: str
+    def __init__(self, data: _Optional[bytes] = ..., loaded: bool = ..., interrupt_generation: _Optional[str] = ...) -> None: ...
+
 class ReadFileRequest(_message.Message):
     __slots__ = ("file_path",)
     FILE_PATH_FIELD_NUMBER: _ClassVar[int]
