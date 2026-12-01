@@ -27,7 +27,9 @@ sudo install -d "$target/lib/modules/$kver/extra"
 sudo install -m 0644 "$zocl_src" "$target/lib/modules/$kver/extra/zocl.ko"
 
 # Auto-load zocl (XRT device) and uio_pdrv_genirq (binds the generic-uio
-# fabric node so /dev/uio0 appears) at boot.
+# fabric node so its /dev/uio device appears) at boot.
 sudo install -d "$target/etc/modules-load.d"
 echo zocl | sudo tee "$target/etc/modules-load.d/pynq-zocl.conf" >/dev/null
 echo uio_pdrv_genirq | sudo tee "$target/etc/modules-load.d/pynq-uio.conf" >/dev/null
+sudo install -d "$target/etc/modprobe.d"
+echo 'options uio_pdrv_genirq of_id=generic-uio' | sudo tee "$target/etc/modprobe.d/pynq-uio.conf" >/dev/null
