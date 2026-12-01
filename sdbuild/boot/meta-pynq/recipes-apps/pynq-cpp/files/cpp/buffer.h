@@ -95,6 +95,7 @@ public:
  * @param bo The handle to the buffer.
  */
     void flush_bo(xrt::bo &bo);
+    void flush_bo(xrt::bo &bo, size_t size, size_t offset);
 
 /**
  * @brief Invalidates the contents of a buffer object (BO) in the cache.
@@ -102,6 +103,7 @@ public:
  * @param bo The handle to the buffer.
  */
     void invalidate_bo(xrt::bo &bo);
+    void invalidate_bo(xrt::bo &bo, size_t size, size_t offset);
 };
 
 
@@ -162,11 +164,13 @@ public:
     * @brief Flush the buffer to ensure data is written to the device.
     */
     void flush();
+    void flush(size_t size, size_t offset);
 
     /**
       * @brief Invalidate the buffer to ensure data is read from the device.
       */
     void invalidate();
+    void invalidate(size_t size, size_t offset);
 
     /**
      * @brief Synchronize the buffer to the device.

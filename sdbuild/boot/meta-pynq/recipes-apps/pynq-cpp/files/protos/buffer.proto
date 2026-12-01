@@ -4,6 +4,8 @@ package buffer;
 service RemoteBuffer {
     rpc allocate(AllocateRequest) returns (AllocateResponse) {}
     rpc write(stream BufferWriteRequest) returns (BufferWriteResponse) {}
+    rpc write_ranges(stream BufferWriteRequest) returns (BufferWriteResponse) {}
+    rpc read_ranges(BufferReadRequest) returns (stream BufferReadResponse) {}
     rpc read(BufferReadRequest) returns (stream BufferReadResponse) {}
     rpc freebuffer(FreeBufferRequest) returns (FreeBufferResponse) {}
     rpc flush(FlushRequest) returns (FlushResponse) {}
@@ -61,8 +63,8 @@ message AllocateResponse {
 message BufferWriteRequest {
     string buffer_id = 1;
     bytes data = 2;
-    int32 start = 3;
-    int32 end = 4;
+    uint64 start = 3;
+    uint64 end = 4;
 }
 
 message BufferWriteResponse {
@@ -71,8 +73,8 @@ message BufferWriteResponse {
 
 message BufferReadRequest {
     string buffer_id = 1;
-    int32 start = 2;
-    int32 end = 3;
+    uint64 start = 2;
+    uint64 end = 3;
 }
 
 message BufferReadResponse {
