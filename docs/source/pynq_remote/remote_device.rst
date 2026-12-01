@@ -5,7 +5,9 @@ The RemoteDevice Class
 
 The ``RemoteDevice`` class enables controlling PYNQ boards over network connections using gRPC. It provides bitstream downloading, memory allocation and MMIO operations through remote procedure calls.
 
-This module includes classes for remote memory management (``RemoteBuffer``), memory-mapped I/O (``RemoteMMIO``), bitstream handling, and communication channel management. It handles .bit, .bin, .xsa and .pdi files, with metadata parsing and caching on the host.
+See :doc:`buffer` for allocating and synchronizing memory on a remote board.
+The device handles .bit, .bin, .xsa and .pdi files, with metadata parsing and
+caching on the host.
 
 Remote devices can be configured through the ``PYNQ_REMOTE_DEVICES`` environment
 variable, which should contain a comma-separated list of IP addresses for target
