@@ -22,6 +22,9 @@
 #include <filesystem>
 #include <cerrno>
 #include <mutex>
+#include <chrono>
+#include <functional>
+#include <map>
 
 
 #include <remote_device.grpc.pb.h>
@@ -38,6 +41,7 @@
 #include "device.h"
 #include "interrupt.h"
 #include "gpio.h"
+#include "xclbin.h"
 #ifdef RFSOC
 #include "xrfclk.h"
 #include "xrfdc.h"
@@ -145,22 +149,142 @@ class BufferImpl final : public RemoteBuffer::Service
 private:
     xrt::device device;
     XrtBufferManager manager;
+    std::recursive_mutex mutex_;
+    std::unique_ptr<XclbinImage> active_xclbin_;
+    std::map<uint32_t, std::pair<uint64_t, uint64_t>> memory_groups_;
+    std::string active_marker_;
+    bool valid_ = true;
+    const std::string session_ = read_text("/proc/sys/kernel/random/uuid");
+    uint64_t next_buffer_ = 0;
     std::unordered_map<std::string, std::unique_ptr<BufferRemote>> buffers_;
 
     std::string generate_unique_id(const std::unique_ptr<BufferRemote> &buffer)
     {
-        std::ostringstream oss;
-        oss << buffer.get();
-        return oss.str();
+        return session_ + ":" + std::to_string(++next_buffer_);
+    }
+
+    bool ready()
+    {
+        valid_ = valid_ && (!active_xclbin_ || read_text("/tmp/pynq_pl_state") == active_marker_);
+        return valid_;
     }
 
 public:
+    std::unique_lock<std::recursive_mutex> invalidate()
+    {
+        std::unique_lock<std::recursive_mutex> lock(mutex_);
+        valid_ = false;
+        write_text("/tmp/pynq_pl_state", "invalid");
+        return lock;
+    }
+
+    Status load_xclbin(ServerContext* context,
+                       ServerReader<remote_device::XclbinRequest>* reader,
+                       remote_device::XclbinResponse* response,
+                       const std::function<Status()>& prepare, bool& programmed)
+    {
+        remote_device::XclbinRequest header, chunk;
+        if (!reader->Read(&header))
+            return {grpc::StatusCode::INVALID_ARGUMENT, "Missing XCLBIN request"};
+        try {
+            auto candidate = std::make_unique<XclbinImage>();
+            std::ofstream metadata(candidate->path, std::ios::binary);
+            std::ofstream firmware(candidate->directory / "firmware", std::ios::binary);
+            while (reader->Read(&chunk)) {
+                metadata.write(chunk.data().data(), chunk.data().size());
+                firmware.write(chunk.firmware_data().data(), chunk.firmware_data().size());
+                if (!metadata || !firmware)
+                    throw std::runtime_error("Cannot stage XCLBIN upload");
+            }
+            metadata.close();
+            firmware.close();
+            if (!metadata || !firmware)
+                throw std::runtime_error("Cannot close XCLBIN upload");
+            if (context->IsCancelled())
+                return {grpc::StatusCode::CANCELLED, "XCLBIN upload cancelled"};
+            candidate->validate();
+            if (!header.topology().empty()) {
+                candidate->generate(header.topology(), context);
+                candidate->validate();
+            }
+            auto groups = candidate->memories();
+            if (header.prepare_only()) {
+                if (!header.topology().empty())
+                    response->set_data(read_text(candidate->path));
+                return Status::OK;
+            }
+            auto name = header.firmware_name();
+            if (name.empty() || std::filesystem::path(name).filename() != name ||
+                name == "." || name == ".." || header.marker().empty() ||
+                !std::filesystem::file_size(candidate->directory / "firmware"))
+                return {grpc::StatusCode::INVALID_ARGUMENT, "Missing firmware image or generation"};
+            candidate->firmware = std::filesystem::path("/lib/firmware") /
+                (candidate->directory.filename().string() + "-" + name);
+            std::filesystem::copy_file(candidate->directory / "firmware", candidate->firmware);
+            std::filesystem::remove(candidate->directory / "firmware");
+            std::lock_guard<std::recursive_mutex> lock(mutex_);
+            if (read_text("/tmp/pynq_pl_state") != header.expected_marker())
+                return {grpc::StatusCode::FAILED_PRECONDITION, "Another client changed the overlay"};
+            if (header.partial() && (!ready() || !active_xclbin_ || candidate->memory_topology() != active_xclbin_->memory_topology()))
+                return {grpc::StatusCode::FAILED_PRECONDITION, "Partial overlay changes memory topology"};
+            if (header.partial() && !buffers_.empty())
+                return {grpc::StatusCode::FAILED_PRECONDITION, "Free remote buffers before downloading a partial overlay"};
+            if (context->IsCancelled())
+                return {grpc::StatusCode::CANCELLED, "Overlay loading cancelled"};
+            if (!header.partial()) {
+                auto status = prepare();
+                if (!status.ok())
+                    return status;
+            }
+            valid_ = false;
+            write_text("/tmp/pynq_pl_state", "invalid");
+            for (auto address : header.shutdown_addresses()) {
+                MMIO control(address, sizeof(uint32_t));
+                if (!control.contains(0, sizeof(uint32_t)))
+                    throw std::runtime_error("Cannot map overlay shutdown controller");
+                control.write(1, 0);
+                auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+                while (control.read(0) != 0x0f) {
+                    if (context->IsCancelled() || std::chrono::steady_clock::now() >= deadline)
+                        throw std::runtime_error("Overlay shutdown cancelled or timed out");
+                }
+            }
+            write_text("/sys/class/fpga_manager/fpga0/flags", header.partial() ? "1" : "0");
+            programmed = true;
+            write_text("/sys/class/fpga_manager/fpga0/firmware", candidate->firmware.filename().string());
+            // Keep the old buffers until their programmable logic has stopped.
+            buffers_.clear();
+            for (const auto& update : header.registers()) {
+                MMIO reg(update.address(), sizeof(uint32_t));
+                if (!reg.contains(0, sizeof(uint32_t)))
+                    throw std::runtime_error("Cannot map AXI configuration register");
+                reg.write(update.value(), 0);
+                if (reg.read(0) != update.value())
+                    throw std::runtime_error("AXI configuration readback failed");
+            }
+            if (!header.partial()) {
+                device.load_xclbin(candidate->path.string());
+                active_xclbin_ = std::move(candidate);
+                memory_groups_ = std::move(groups);
+                active_marker_ = header.marker();
+            }
+            write_text("/tmp/pynq_pl_state", header.partial() ? header.expected_marker() : header.marker());
+            valid_ = true;
+            response->set_loaded(true);
+            return Status::OK;
+        } catch (const std::exception& error) {
+            return {grpc::StatusCode::INTERNAL, error.what()};
+        }
+    }
+
     std::string device_name = "";
     // Constructor with member initialization list
     BufferImpl()
         : device(open_device("0")), // Initialize device using open_device method
           manager(device)           // Initialize manager with the created device
     {
+        if (session_.empty())
+            throw std::runtime_error("Cannot obtain a unique buffer session");
         device_name = device.get_info<xrt::info::device::name>();
         std::cout << "device name: " << device_name << "\n";
     }
@@ -194,6 +318,7 @@ private:
      */
     Status allocate(ServerContext *context, const AllocateRequest *request, AllocateResponse *response) override
     {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
         #ifdef DEBUG
         std::cout << "Allocate Request Received: "
                   << "size=" << static_cast<size_t>(request->size()) << ", "
@@ -203,14 +328,39 @@ private:
         #endif
         try
         {
-            auto buffer = std::make_unique<BufferRemote>(static_cast<size_t>(request->size()), request->dtype(), manager, request->cacheable());
+            if (request->size() <= 0)
+                return {grpc::StatusCode::INVALID_ARGUMENT, "Buffer size must be positive"};
+            if (!ready() || request->overlay_marker() != read_text("/tmp/pynq_pl_state"))
+                return {grpc::StatusCode::FAILED_PRECONDITION, "The overlay has changed; reload its metadata"};
+            auto group = request->has_memory_group() ? request->memory_group() : 0;
+            if ((active_xclbin_ && !memory_groups_.count(group)) || (!active_xclbin_ && group != 0))
+                return {grpc::StatusCode::INVALID_ARGUMENT, "Memory group is not available"};
+            auto buffer = std::make_unique<BufferRemote>(static_cast<size_t>(request->size()), request->dtype(), manager, request->cacheable(), group);
+            if (request->has_memory_group()) {
+                if (!active_xclbin_)
+                    return {grpc::StatusCode::FAILED_PRECONDITION, "Load an overlay before selecting a memory"};
+                const auto& region = memory_groups_.at(group);
+                auto address = buffer->physical_address();
+                if (address < region.first || address - region.first > region.second ||
+                    static_cast<uint64_t>(request->size()) > region.second - (address - region.first))
+                    return {grpc::StatusCode::FAILED_PRECONDITION, "XRT allocated outside the selected memory; check the image memory reservations"};
+            }
+            if (active_xclbin_) {
+                auto iomem = read_text("/proc/iomem");
+                if (active_xclbin_->is_system_memory(group, iomem) &&
+                    !system_memory_contains(iomem, buffer->physical_address(),
+                                            static_cast<uint64_t>(request->size())))
+                    return {grpc::StatusCode::FAILED_PRECONDITION, "XRT allocated outside physical PS memory; check the image memory reservations"};
+            }
             std::string buffer_id = generate_unique_id(buffer);
             buffers_[buffer_id] = std::move(buffer);
             response->set_buffer_id(buffer_id);
+            if (request->has_memory_group())
+                response->set_memory_group(group);
         }
         catch (const std::exception &e)
         {
-            std::cerr << "Allocation failed: " << e.what() << std::endl;
+            return {grpc::StatusCode::RESOURCE_EXHAUSTED, e.what()};
         }
         return grpc::Status::OK;
     }
@@ -236,6 +386,9 @@ private:
      */
     Status write(ServerContext *context, ServerReader<BufferWriteRequest> *reader, BufferWriteResponse *response) override
     {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        if (!ready())
+            return {grpc::StatusCode::FAILED_PRECONDITION, "The overlay has changed; reload its metadata"};
         #ifdef DEBUG
         std::cout << "Write Request Received" << std::endl;
         #endif
@@ -305,6 +458,9 @@ private:
      */
     Status read(ServerContext *context, const BufferReadRequest *request, ServerWriter<BufferReadResponse> *writer) override
     {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        if (!ready())
+            return {grpc::StatusCode::FAILED_PRECONDITION, "The overlay has changed; reload its metadata"};
 #ifdef DEBUG
         std::cout << "Read Request Received: " << std::endl;
 #endif
@@ -372,6 +528,7 @@ private:
      */
     Status  freebuffer(ServerContext *context, const FreeBufferRequest *request, FreeBufferResponse *response) override
     {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
 #ifdef DEBUG
         std::cout << "Freebuffer Request Received: " << request->buffer_id() << std::endl;
 #endif
@@ -413,6 +570,9 @@ private:
      */
     Status flush(ServerContext *context, const FlushRequest *request, FlushResponse *response) override
     {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        if (!ready())
+            return {grpc::StatusCode::FAILED_PRECONDITION, "The overlay has changed; reload its metadata"};
 #ifdef DEBUG
         std::cout << "Flush Request Received: " << request->buffer_id() << std::endl;
 #endif
@@ -442,6 +602,9 @@ private:
      */
     Status invalidate(ServerContext *context, const InvalidateRequest *request, InvalidateResponse *response) override
     {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        if (!ready())
+            return {grpc::StatusCode::FAILED_PRECONDITION, "The overlay has changed; reload its metadata"};
 #ifdef DEBUG
         std::cout << "Invalidate Request Received: " << request->buffer_id() << std::endl;
 #endif
@@ -472,6 +635,9 @@ private:
      */
     Status physical_address(ServerContext *context, const AddressRequest *request, AddressResponse *response) override
     {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        if (!ready())
+            return {grpc::StatusCode::FAILED_PRECONDITION, "The overlay has changed; reload its metadata"};
 #ifdef DEBUG
         std::cout << "Physical_address Request Received: " << request->buffer_id() << std::endl;
 #endif
@@ -506,6 +672,9 @@ private:
      */
     Status virtual_address(ServerContext *context, const AddressRequest *request, AddressResponse *response) override
     {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        if (!ready())
+            return {grpc::StatusCode::FAILED_PRECONDITION, "The overlay has changed; reload its metadata"};
 #ifdef DEBUG
         std::cout << "Virtual_address Request Received: " << request->buffer_id() << std::endl;
 #endif
@@ -540,6 +709,9 @@ private:
      */
     Status cacheable(ServerContext *context, const CacheableRequest *request, CacheableResponse *response) override
     {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        if (!ready())
+            return {grpc::StatusCode::FAILED_PRECONDITION, "The overlay has changed; reload its metadata"};
 #ifdef DEBUG
         std::cout << "Cacheable Request Received: " << std::endl;
 #endif
@@ -913,6 +1085,7 @@ private:
     Device remote_device_;
     InterruptManager interrupt_manager_;
     std::mutex reconfiguration_mutex_;
+    BufferImpl* buffers_ = nullptr;
     std::mutex device_tree_mutex_;
     static constexpr size_t max_device_tree_size_ = 1024 * 1024;
     const std::filesystem::path device_tree_root_ = "/sys/kernel/config/device-tree/overlays";
@@ -951,6 +1124,33 @@ private:
 #endif
 
 public:
+    void set_buffer_service(BufferImpl* buffers) { buffers_ = buffers; }
+
+    Status load_xclbin(ServerContext* context,
+                       ServerReader<remote_device::XclbinRequest>* reader,
+                       remote_device::XclbinResponse* response) override
+    {
+        std::lock_guard<std::mutex> lock(reconfiguration_mutex_);
+        std::string generation;
+        bool programmed = false;
+        auto status = buffers_->load_xclbin(context, reader, response, [&]() {
+            std::lock_guard<std::mutex> lock(device_tree_mutex_);
+            return clear_device_trees();
+        }, programmed);
+#ifdef RFSOC
+        if (programmed) {
+            if (xrfdc_service_) xrfdc_service_->invalidate();
+            if (xrfclk_service_) xrfclk_service_->invalidate();
+        }
+#endif
+        if (status.ok() && programmed) {
+            if (!interrupt_manager_.resume(generation))
+                return Status(grpc::StatusCode::FAILED_PRECONDITION, "Overlay changed during download");
+            response->set_interrupt_generation(generation);
+        }
+        return status;
+    }
+
     std::string device_name = "";
     Status interrupt_state(ServerContext *, const remote_device::InterruptStateRequest *,
                            remote_device::InterruptStateResponse *response) override
@@ -1097,6 +1297,7 @@ public:
     {
         std::lock_guard<std::mutex> lock(reconfiguration_mutex_);
         const auto generation = interrupt_manager_.invalidate();
+        auto reconfiguration = buffers_->invalidate();
         std::ofstream file(FIRMWARE + remote_device_.get_bitstream_attrs().first);
         DownloadRequest request;
         int chunk_count = 0;
@@ -1220,6 +1421,9 @@ public:
         const bool defer_interrupts = request.defer_interrupts();
         const auto generation = firmware ? interrupt_manager_.invalidate() : "";
 
+        std::unique_lock<std::recursive_mutex> reconfiguration;
+        if (firmware)
+            reconfiguration = buffers_->invalidate();
         std::ofstream file(request.file_path(), std::ios::binary);
         if (!file.is_open())
         {
@@ -1314,6 +1518,7 @@ void RunServer(uint16_t port)
     remote_device_service.set_rfsoc_services(&xrfdc_service, &xrfclk_service);
 #endif
     remote_device_service.device_name = buffer_service.device_name;
+    remote_device_service.set_buffer_service(&buffer_service);
 
     grpc::EnableDefaultHealthCheckService(true);
     grpc::reflection::InitProtoReflectionServerBuilderPlugin();

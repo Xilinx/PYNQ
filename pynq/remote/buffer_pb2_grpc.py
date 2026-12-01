@@ -3,7 +3,7 @@
 import grpc
 import warnings
 
-from pynq.remote import buffer_pb2 as buffer__pb2
+from pynq.remote import buffer_pb2 as pynq_dot_remote_dot_buffer__pb2
 
 GRPC_GENERATED_VERSION = '1.64.0'
 GRPC_VERSION = grpc.__version__
@@ -20,7 +20,7 @@ except ImportError:
 if _version_not_supported:
     warnings.warn(
         f'The grpc package installed is at version {GRPC_VERSION},'
-        + f' but the generated code in buffer_pb2_grpc.py depends on'
+        + f' but the generated code in pynq/remote/buffer_pb2_grpc.py depends on'
         + f' grpcio>={GRPC_GENERATED_VERSION}.'
         + f' Please upgrade your grpc module to grpcio>={GRPC_GENERATED_VERSION}'
         + f' or downgrade your generated code using grpcio-tools<={GRPC_VERSION}.'
@@ -41,48 +41,48 @@ class RemoteBufferStub(object):
         """
         self.allocate = channel.unary_unary(
                 '/buffer.RemoteBuffer/allocate',
-                request_serializer=buffer__pb2.AllocateRequest.SerializeToString,
-                response_deserializer=buffer__pb2.AllocateResponse.FromString,
+                request_serializer=pynq_dot_remote_dot_buffer__pb2.AllocateRequest.SerializeToString,
+                response_deserializer=pynq_dot_remote_dot_buffer__pb2.AllocateResponse.FromString,
                 _registered_method=True)
         self.write = channel.stream_unary(
                 '/buffer.RemoteBuffer/write',
-                request_serializer=buffer__pb2.BufferWriteRequest.SerializeToString,
-                response_deserializer=buffer__pb2.BufferWriteResponse.FromString,
+                request_serializer=pynq_dot_remote_dot_buffer__pb2.BufferWriteRequest.SerializeToString,
+                response_deserializer=pynq_dot_remote_dot_buffer__pb2.BufferWriteResponse.FromString,
                 _registered_method=True)
         self.read = channel.unary_stream(
                 '/buffer.RemoteBuffer/read',
-                request_serializer=buffer__pb2.BufferReadRequest.SerializeToString,
-                response_deserializer=buffer__pb2.BufferReadResponse.FromString,
+                request_serializer=pynq_dot_remote_dot_buffer__pb2.BufferReadRequest.SerializeToString,
+                response_deserializer=pynq_dot_remote_dot_buffer__pb2.BufferReadResponse.FromString,
                 _registered_method=True)
         self.freebuffer = channel.unary_unary(
                 '/buffer.RemoteBuffer/freebuffer',
-                request_serializer=buffer__pb2.FreeBufferRequest.SerializeToString,
-                response_deserializer=buffer__pb2.FreeBufferResponse.FromString,
+                request_serializer=pynq_dot_remote_dot_buffer__pb2.FreeBufferRequest.SerializeToString,
+                response_deserializer=pynq_dot_remote_dot_buffer__pb2.FreeBufferResponse.FromString,
                 _registered_method=True)
         self.flush = channel.unary_unary(
                 '/buffer.RemoteBuffer/flush',
-                request_serializer=buffer__pb2.FlushRequest.SerializeToString,
-                response_deserializer=buffer__pb2.FlushResponse.FromString,
+                request_serializer=pynq_dot_remote_dot_buffer__pb2.FlushRequest.SerializeToString,
+                response_deserializer=pynq_dot_remote_dot_buffer__pb2.FlushResponse.FromString,
                 _registered_method=True)
         self.invalidate = channel.unary_unary(
                 '/buffer.RemoteBuffer/invalidate',
-                request_serializer=buffer__pb2.InvalidateRequest.SerializeToString,
-                response_deserializer=buffer__pb2.InvalidateResponse.FromString,
+                request_serializer=pynq_dot_remote_dot_buffer__pb2.InvalidateRequest.SerializeToString,
+                response_deserializer=pynq_dot_remote_dot_buffer__pb2.InvalidateResponse.FromString,
                 _registered_method=True)
         self.physical_address = channel.unary_unary(
                 '/buffer.RemoteBuffer/physical_address',
-                request_serializer=buffer__pb2.AddressRequest.SerializeToString,
-                response_deserializer=buffer__pb2.AddressResponse.FromString,
+                request_serializer=pynq_dot_remote_dot_buffer__pb2.AddressRequest.SerializeToString,
+                response_deserializer=pynq_dot_remote_dot_buffer__pb2.AddressResponse.FromString,
                 _registered_method=True)
         self.virtual_address = channel.unary_unary(
                 '/buffer.RemoteBuffer/virtual_address',
-                request_serializer=buffer__pb2.AddressRequest.SerializeToString,
-                response_deserializer=buffer__pb2.AddressResponse.FromString,
+                request_serializer=pynq_dot_remote_dot_buffer__pb2.AddressRequest.SerializeToString,
+                response_deserializer=pynq_dot_remote_dot_buffer__pb2.AddressResponse.FromString,
                 _registered_method=True)
         self.cacheable = channel.unary_unary(
                 '/buffer.RemoteBuffer/cacheable',
-                request_serializer=buffer__pb2.CacheableRequest.SerializeToString,
-                response_deserializer=buffer__pb2.CacheableResponse.FromString,
+                request_serializer=pynq_dot_remote_dot_buffer__pb2.CacheableRequest.SerializeToString,
+                response_deserializer=pynq_dot_remote_dot_buffer__pb2.CacheableResponse.FromString,
                 _registered_method=True)
 
 
@@ -148,48 +148,48 @@ def add_RemoteBufferServicer_to_server(servicer, server):
     rpc_method_handlers = {
             'allocate': grpc.unary_unary_rpc_method_handler(
                     servicer.allocate,
-                    request_deserializer=buffer__pb2.AllocateRequest.FromString,
-                    response_serializer=buffer__pb2.AllocateResponse.SerializeToString,
+                    request_deserializer=pynq_dot_remote_dot_buffer__pb2.AllocateRequest.FromString,
+                    response_serializer=pynq_dot_remote_dot_buffer__pb2.AllocateResponse.SerializeToString,
             ),
             'write': grpc.stream_unary_rpc_method_handler(
                     servicer.write,
-                    request_deserializer=buffer__pb2.BufferWriteRequest.FromString,
-                    response_serializer=buffer__pb2.BufferWriteResponse.SerializeToString,
+                    request_deserializer=pynq_dot_remote_dot_buffer__pb2.BufferWriteRequest.FromString,
+                    response_serializer=pynq_dot_remote_dot_buffer__pb2.BufferWriteResponse.SerializeToString,
             ),
             'read': grpc.unary_stream_rpc_method_handler(
                     servicer.read,
-                    request_deserializer=buffer__pb2.BufferReadRequest.FromString,
-                    response_serializer=buffer__pb2.BufferReadResponse.SerializeToString,
+                    request_deserializer=pynq_dot_remote_dot_buffer__pb2.BufferReadRequest.FromString,
+                    response_serializer=pynq_dot_remote_dot_buffer__pb2.BufferReadResponse.SerializeToString,
             ),
             'freebuffer': grpc.unary_unary_rpc_method_handler(
                     servicer.freebuffer,
-                    request_deserializer=buffer__pb2.FreeBufferRequest.FromString,
-                    response_serializer=buffer__pb2.FreeBufferResponse.SerializeToString,
+                    request_deserializer=pynq_dot_remote_dot_buffer__pb2.FreeBufferRequest.FromString,
+                    response_serializer=pynq_dot_remote_dot_buffer__pb2.FreeBufferResponse.SerializeToString,
             ),
             'flush': grpc.unary_unary_rpc_method_handler(
                     servicer.flush,
-                    request_deserializer=buffer__pb2.FlushRequest.FromString,
-                    response_serializer=buffer__pb2.FlushResponse.SerializeToString,
+                    request_deserializer=pynq_dot_remote_dot_buffer__pb2.FlushRequest.FromString,
+                    response_serializer=pynq_dot_remote_dot_buffer__pb2.FlushResponse.SerializeToString,
             ),
             'invalidate': grpc.unary_unary_rpc_method_handler(
                     servicer.invalidate,
-                    request_deserializer=buffer__pb2.InvalidateRequest.FromString,
-                    response_serializer=buffer__pb2.InvalidateResponse.SerializeToString,
+                    request_deserializer=pynq_dot_remote_dot_buffer__pb2.InvalidateRequest.FromString,
+                    response_serializer=pynq_dot_remote_dot_buffer__pb2.InvalidateResponse.SerializeToString,
             ),
             'physical_address': grpc.unary_unary_rpc_method_handler(
                     servicer.physical_address,
-                    request_deserializer=buffer__pb2.AddressRequest.FromString,
-                    response_serializer=buffer__pb2.AddressResponse.SerializeToString,
+                    request_deserializer=pynq_dot_remote_dot_buffer__pb2.AddressRequest.FromString,
+                    response_serializer=pynq_dot_remote_dot_buffer__pb2.AddressResponse.SerializeToString,
             ),
             'virtual_address': grpc.unary_unary_rpc_method_handler(
                     servicer.virtual_address,
-                    request_deserializer=buffer__pb2.AddressRequest.FromString,
-                    response_serializer=buffer__pb2.AddressResponse.SerializeToString,
+                    request_deserializer=pynq_dot_remote_dot_buffer__pb2.AddressRequest.FromString,
+                    response_serializer=pynq_dot_remote_dot_buffer__pb2.AddressResponse.SerializeToString,
             ),
             'cacheable': grpc.unary_unary_rpc_method_handler(
                     servicer.cacheable,
-                    request_deserializer=buffer__pb2.CacheableRequest.FromString,
-                    response_serializer=buffer__pb2.CacheableResponse.SerializeToString,
+                    request_deserializer=pynq_dot_remote_dot_buffer__pb2.CacheableRequest.FromString,
+                    response_serializer=pynq_dot_remote_dot_buffer__pb2.CacheableResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -217,8 +217,8 @@ class RemoteBuffer(object):
             request,
             target,
             '/buffer.RemoteBuffer/allocate',
-            buffer__pb2.AllocateRequest.SerializeToString,
-            buffer__pb2.AllocateResponse.FromString,
+            pynq_dot_remote_dot_buffer__pb2.AllocateRequest.SerializeToString,
+            pynq_dot_remote_dot_buffer__pb2.AllocateResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -244,8 +244,8 @@ class RemoteBuffer(object):
             request_iterator,
             target,
             '/buffer.RemoteBuffer/write',
-            buffer__pb2.BufferWriteRequest.SerializeToString,
-            buffer__pb2.BufferWriteResponse.FromString,
+            pynq_dot_remote_dot_buffer__pb2.BufferWriteRequest.SerializeToString,
+            pynq_dot_remote_dot_buffer__pb2.BufferWriteResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -271,8 +271,8 @@ class RemoteBuffer(object):
             request,
             target,
             '/buffer.RemoteBuffer/read',
-            buffer__pb2.BufferReadRequest.SerializeToString,
-            buffer__pb2.BufferReadResponse.FromString,
+            pynq_dot_remote_dot_buffer__pb2.BufferReadRequest.SerializeToString,
+            pynq_dot_remote_dot_buffer__pb2.BufferReadResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -298,8 +298,8 @@ class RemoteBuffer(object):
             request,
             target,
             '/buffer.RemoteBuffer/freebuffer',
-            buffer__pb2.FreeBufferRequest.SerializeToString,
-            buffer__pb2.FreeBufferResponse.FromString,
+            pynq_dot_remote_dot_buffer__pb2.FreeBufferRequest.SerializeToString,
+            pynq_dot_remote_dot_buffer__pb2.FreeBufferResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -325,8 +325,8 @@ class RemoteBuffer(object):
             request,
             target,
             '/buffer.RemoteBuffer/flush',
-            buffer__pb2.FlushRequest.SerializeToString,
-            buffer__pb2.FlushResponse.FromString,
+            pynq_dot_remote_dot_buffer__pb2.FlushRequest.SerializeToString,
+            pynq_dot_remote_dot_buffer__pb2.FlushResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -352,8 +352,8 @@ class RemoteBuffer(object):
             request,
             target,
             '/buffer.RemoteBuffer/invalidate',
-            buffer__pb2.InvalidateRequest.SerializeToString,
-            buffer__pb2.InvalidateResponse.FromString,
+            pynq_dot_remote_dot_buffer__pb2.InvalidateRequest.SerializeToString,
+            pynq_dot_remote_dot_buffer__pb2.InvalidateResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -379,8 +379,8 @@ class RemoteBuffer(object):
             request,
             target,
             '/buffer.RemoteBuffer/physical_address',
-            buffer__pb2.AddressRequest.SerializeToString,
-            buffer__pb2.AddressResponse.FromString,
+            pynq_dot_remote_dot_buffer__pb2.AddressRequest.SerializeToString,
+            pynq_dot_remote_dot_buffer__pb2.AddressResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -406,8 +406,8 @@ class RemoteBuffer(object):
             request,
             target,
             '/buffer.RemoteBuffer/virtual_address',
-            buffer__pb2.AddressRequest.SerializeToString,
-            buffer__pb2.AddressResponse.FromString,
+            pynq_dot_remote_dot_buffer__pb2.AddressRequest.SerializeToString,
+            pynq_dot_remote_dot_buffer__pb2.AddressResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -433,8 +433,8 @@ class RemoteBuffer(object):
             request,
             target,
             '/buffer.RemoteBuffer/cacheable',
-            buffer__pb2.CacheableRequest.SerializeToString,
-            buffer__pb2.CacheableResponse.FromString,
+            pynq_dot_remote_dot_buffer__pb2.CacheableRequest.SerializeToString,
+            pynq_dot_remote_dot_buffer__pb2.CacheableResponse.FromString,
             options,
             channel_credentials,
             insecure,

@@ -259,18 +259,18 @@ class BitstreamHandler:
                     raise RuntimeError(f"Unable to parse metadata")
 
             if xclbin_data is None:
-                xclbin_data = _create_xclbin(parser.mem_dict)
+                xclbin_data = self._create_xclbin(parser, partial)
             xclbin_parser = XclBin(xclbin_data=xclbin_data)
             _unify_dictionaries(parser, xclbin_parser)
 
             if not partial:
                 parser.refresh_hierarchy_dict()
-        elif xclbin_data is not None:
+        elif xclbin_data is not None and not is_xsa:
             parser = XclBin(xclbin_data=xclbin_data)
         elif is_xsa:
             parser = RuntimeMetadataParser(Metadata(input=str(self._filepath)))
             if xclbin_data is None:
-                xclbin_data = _create_xclbin(parser.mem_dict)
+                xclbin_data = self._create_xclbin(parser, partial)
             xclbin_parser = XclBin(xclbin_data=xclbin_data)
             _unify_dictionaries(parser, xclbin_parser)
             parser.refresh_hierarchy_dict()
@@ -281,6 +281,9 @@ class BitstreamHandler:
         parser.xclbin_data = xclbin_data
         parser.dtbo_data = self.get_dtbo_data()
         return parser
+
+    def _create_xclbin(self, parser, partial=False):
+        return _create_xclbin(parser.mem_dict)
 
 
 class BitfileHandler(BitstreamHandler):
@@ -307,6 +310,8 @@ class XclbinHandler(BitstreamHandler):
 
         if AXLF_SECTION_KIND.BITSTREAM in self._sections:
             return bit2bin(self._sections[AXLF_SECTION_KIND.BITSTREAM])
+        if AXLF_SECTION_KIND.PDI in self._sections:
+            return bytes(self._sections[AXLF_SECTION_KIND.PDI])
         return None
 
     def get_xclbin_data(self):
