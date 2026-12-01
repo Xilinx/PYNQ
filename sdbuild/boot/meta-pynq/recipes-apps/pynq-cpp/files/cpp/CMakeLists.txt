@@ -24,6 +24,8 @@ get_filename_component(buffer_proto_path "${buffer_proto}" PATH)
 get_filename_component(gpio_proto "../protos/gpio.proto" ABSOLUTE)
 get_filename_component(gpio_proto_path "${gpio_proto}" PATH)
 
+get_filename_component(iic_proto "../protos/iic.proto" ABSOLUTE)
+
 # Generated sources
 set(remote_device_proto_srcs "${CMAKE_CURRENT_BINARY_DIR}/remote_device.pb.cc")
 set(remote_device_proto_hdrs "${CMAKE_CURRENT_BINARY_DIR}/remote_device.pb.h")
@@ -50,6 +52,8 @@ add_custom_command(
   "${mmio_proto_srcs}" "${mmio_proto_hdrs}" "${mmio_grpc_srcs}" "${mmio_grpc_hdrs}"
   "${buffer_proto_srcs}" "${buffer_proto_hdrs}" "${buffer_grpc_srcs}" "${buffer_grpc_hdrs}"
   "${gpio_proto_srcs}" "${gpio_proto_hdrs}" "${gpio_grpc_srcs}" "${gpio_grpc_hdrs}"
+  "${CMAKE_CURRENT_BINARY_DIR}/iic.pb.cc" "${CMAKE_CURRENT_BINARY_DIR}/iic.pb.h"
+  "${CMAKE_CURRENT_BINARY_DIR}/iic.grpc.pb.cc" "${CMAKE_CURRENT_BINARY_DIR}/iic.grpc.pb.h"
   COMMAND ${_PROTOBUF_PROTOC}
   ARGS --grpc_out "${CMAKE_CURRENT_BINARY_DIR}"
   --cpp_out "${CMAKE_CURRENT_BINARY_DIR}"
@@ -59,7 +63,8 @@ add_custom_command(
   "${mmio_proto}"
   "${buffer_proto}"
   "${gpio_proto}"
-  DEPENDS "${remote_device_proto}" "${mmio_proto}" "${buffer_proto}" "${gpio_proto}")
+  "${iic_proto}"
+  DEPENDS "${remote_device_proto}" "${mmio_proto}" "${buffer_proto}" "${gpio_proto}" "${iic_proto}")
 
 # RFSoC-only proto generation
 if(RFSOC)
@@ -190,6 +195,11 @@ add_library(gpio_grpc_proto
   ${gpio_proto_srcs}
   ${gpio_proto_hdrs})
 
+add_library(iic_grpc_proto
+  "${CMAKE_CURRENT_BINARY_DIR}/iic.pb.cc"
+  "${CMAKE_CURRENT_BINARY_DIR}/iic.grpc.pb.cc")
+target_link_libraries(iic_grpc_proto ${_GRPC_GRPCPP} ${_PROTOBUF_LIBPROTOBUF})
+
 # RFSoC-only proto libraries, source list, and link/deps lists.
 # These variables are empty on non-RFSoC boards so the splat below produces
 # vanilla MMIO/GPIO/Buffer-only build.
@@ -227,6 +237,7 @@ add_library(pynq
   mmio.cc
   device.cc
   gpio.cc
+  iic.cc
   ${RFSOC_SOURCES}
 )
 
@@ -236,6 +247,7 @@ add_dependencies(pynq
   mmio_grpc_proto
   remote_device_grpc_proto
   gpio_grpc_proto
+  iic_grpc_proto
   ${RFSOC_DEPS}
 )
 
@@ -243,6 +255,7 @@ target_link_libraries(pynq
   Threads::Threads
   ${XRT_LIBRARIES}
   ${XRT_ADDITIONAL_LIBRARIES}
+  iic_grpc_proto
   ${RFSOC_SYSTEM_LINKS})
 
 target_include_directories(pynq PRIVATE

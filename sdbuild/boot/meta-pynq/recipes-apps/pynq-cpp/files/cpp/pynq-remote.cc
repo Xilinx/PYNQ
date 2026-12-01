@@ -38,6 +38,7 @@
 #include "device.h"
 #include "interrupt.h"
 #include "gpio.h"
+#include "iic.h"
 #ifdef RFSOC
 #include "xrfclk.h"
 #include "xrfdc.h"
@@ -683,6 +684,7 @@ private:
     Device remote_device_;
     InterruptManager interrupt_manager_;
     std::mutex reconfiguration_mutex_;
+    IicService* iic_service_ = nullptr;
     std::mutex device_tree_mutex_;
     static constexpr size_t max_device_tree_size_ = 1024 * 1024;
     const std::filesystem::path device_tree_root_ = "/sys/kernel/config/device-tree/overlays";
@@ -748,6 +750,7 @@ public:
                           "Overlay changed before download setup completed");
         return Status::OK;
     }
+    void set_iic_service(IicService* service) { iic_service_ = service; }
     Status set_device_tree(ServerContext *, const remote_device::DeviceTreeRequest *request,
                            remote_device::DeviceTreeResponse *response) override
     {
@@ -867,6 +870,7 @@ public:
     {
         std::lock_guard<std::mutex> lock(reconfiguration_mutex_);
         const auto generation = interrupt_manager_.invalidate();
+        auto iic_guard = iic_service_->reconfigure();
         std::ofstream file(FIRMWARE + remote_device_.get_bitstream_attrs().first);
         DownloadRequest request;
         int chunk_count = 0;
@@ -989,6 +993,9 @@ public:
         if (firmware) lock.lock();
         const bool defer_interrupts = request.defer_interrupts();
         const auto generation = firmware ? interrupt_manager_.invalidate() : "";
+        std::unique_lock<std::mutex> iic_guard;
+        if (firmware)
+            iic_guard = iic_service_->reconfigure();
 
         std::ofstream file(request.file_path(), std::ios::binary);
         if (!file.is_open())
@@ -1078,6 +1085,8 @@ void RunServer(uint16_t port)
     MMIOImpl mmio_service;                  // Create MMIO rpc handler
     BufferImpl buffer_service;              // Create Buffer rpc handler
     GPIOImpl gpio_service;                  // Create Gpio rpc handler
+    IicService iic_service;
+    remote_device_service.set_iic_service(&iic_service);
 #ifdef RFSOC
     XrfclkImpl xrfclk_service;              // Create Xrfclk rpc handler
     XrfdcImpl xrfdc_service;                // Create Xrfdc rpc handler
@@ -1093,6 +1102,7 @@ void RunServer(uint16_t port)
     builder.RegisterService(&mmio_service);
     builder.RegisterService(&buffer_service);
     builder.RegisterService(&gpio_service);
+    builder.RegisterService(&iic_service);
 #ifdef RFSOC
     builder.RegisterService(&xrfclk_service);
     builder.RegisterService(&xrfdc_service);
