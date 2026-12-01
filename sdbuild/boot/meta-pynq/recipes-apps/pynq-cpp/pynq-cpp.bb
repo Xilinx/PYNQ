@@ -1,13 +1,9 @@
 SUMMARY = "PYNQ.remote build"
-SECTION = "PETALINUX/apps"
 LICENSE = "MIT"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
 
 DEPENDS = "protobuf grpc protobuf-native grpc-native xrt"
 
-# RFSoC services (xrfdc, xrfclk) are gated by the "rfsoc" PACKAGECONFIG.
-# The PYNQ Makefile writes a per-project bbappend that appends "rfsoc" to
-# PACKAGECONFIG when RFSoC_<board>=1.
 PACKAGECONFIG ??= ""
 PACKAGECONFIG[rfsoc] = "-DRFSOC=ON,-DRFSOC=OFF,librfdc libmetal,librfdc libmetal"
 
@@ -43,23 +39,19 @@ SRC_URI:append = " ${@bb.utils.contains('PACKAGECONFIG', 'rfsoc', \
 
 S = "${WORKDIR}/cpp"
 
-inherit cmake deploy systemd
+inherit cmake deploy systemd pkgconfig features_check
+
+REQUIRED_DISTRO_FEATURES = "systemd"
 
 
 SYSTEMD_AUTO_ENABLE = "enable"
 SYSTEMD_SERVICE:${PN} = "pynq-remote.service"
-FILES:${PN} += "/lib/systemd/system/pynq-remote.service"
 
-do_configure:prepend() {
-    export CMAKE_LIBRARY_PATH="${STAGING_LIBDIR}:${STAGING_DIR_HOST}/usr/lib"
-    export CMAKE_INCLUDE_PATH="${STAGING_INCDIR}:${STAGING_DIR_HOST}/usr/include"
-    export GRPC_CPP_PLUGIN="${STAGING_DIR_HOST}/usr/bin/grpc_cpp_plugin"
-    export Protobuf_PROTOC_EXECUTABLE="${STAGING_DIR_HOST}/usr/bin/protoc"
-    export Protobuf_DIR="${STAGING_LIBDIR}/cmake/protobuf"
-}
+EXTRA_OECMAKE += "-DProtobuf_PROTOC_EXECUTABLE=${STAGING_BINDIR_NATIVE}/protoc \
+                  -DGRPC_CPP_PLUGIN=${STAGING_BINDIR_NATIVE}/grpc_cpp_plugin"
 
 do_deploy() {
-    install -m 0755 ${B}/pynq-remote ${DEPLOY_DIR}/
+    install -m 0755 ${B}/pynq-remote ${DEPLOYDIR}/
 }
 
 do_install() {

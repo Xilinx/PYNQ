@@ -1,13 +1,10 @@
-cmake_minimum_required(VERSION 3.8)
+cmake_minimum_required(VERSION 3.18)
 
 project(PYNQ_Remote C CXX)
 
 include(../cmake/common.cmake)
 set (CMAKE_CXX_STANDARD 17) #For filesystem checks & unique_ptr
 
-# RFSoC services (xrfdc, xrfclk) are RFSoC-board-only. The PYNQ Makefile
-# sets PACKAGECONFIG to "rfsoc" via a per-project bbappend when RFSoC_<board>=1,
-# which adds -DRFSOC=ON to EXTRA_OECMAKE.
 option(RFSOC "Build RFSoC services (xrfdc, xrfclk)" OFF)
 message(STATUS "RFSOC = ${RFSOC}")
 
@@ -97,67 +94,15 @@ if(RFSOC)
       DEPENDS "${xrfclk_proto}" "${xrfdc_proto}")
 endif()
 
-message(STATUS "CMAKE CURRENT DIR = ${CMAKE_CURRENT_SOURCE_DIR}")
-# Change to whatever the Petalinux project path - will need to change this at some point
-
-# Navigate up the directory hierarchy to find the project root
-get_filename_component(BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}" DIRECTORY)
-get_filename_component(BASE_DIR "${BASE_DIR}" DIRECTORY)
-get_filename_component(BASE_DIR "${BASE_DIR}" DIRECTORY)
-get_filename_component(BASE_DIR "${BASE_DIR}" DIRECTORY)
-get_filename_component(BASE_DIR "${BASE_DIR}" DIRECTORY)
-get_filename_component(BASE_DIR "${BASE_DIR}" DIRECTORY)
-get_filename_component(BASE_DIR "${BASE_DIR}" DIRECTORY)
-
-message(STATUS "BASE_DIR (Project Path) = ${BASE_DIR}")
-
-# Build libmetal — only required by rfdc (RFSoC services)
 if(RFSOC)
-    find_path(RFDC_INCLUDE_DIR
-      NAMES xrfdc.h
-      PATHS "${CMAKE_SYSROOT}/usr/include" "${CMAKE_SYSROOT}/include"
-      NO_DEFAULT_PATH)
-    find_path(METAL_INCLUDE_DIR
-      NAMES metal/io.h
-      PATHS "${CMAKE_SYSROOT}/usr/include" "${CMAKE_SYSROOT}/include"
-      NO_DEFAULT_PATH)
-    find_library(METAL_LIBRARY
-      NAMES metal
-      PATHS "${CMAKE_SYSROOT}/usr/lib" "${CMAKE_SYSROOT}/lib"
-      NO_DEFAULT_PATH)
-
-    if(NOT RFDC_INCLUDE_DIR)
-        message(FATAL_ERROR "Could not find xrfdc.h in the Yocto sysroot. Enable the rfdc recipe for RFSoC builds.")
-    endif()
-    if(NOT METAL_INCLUDE_DIR OR NOT METAL_LIBRARY)
-        message(FATAL_ERROR "Could not find libmetal headers/library in the Yocto sysroot. Enable the libmetal recipe for RFSoC builds.")
-    endif()
-
-    message(STATUS "Found rfdc include dir: ${RFDC_INCLUDE_DIR}")
-    message(STATUS "Found libmetal: ${METAL_LIBRARY}")
+    find_path(RFDC_INCLUDE_DIR NAMES xrfdc.h REQUIRED)
+    find_path(METAL_INCLUDE_DIR NAMES metal/io.h REQUIRED)
+    find_library(METAL_LIBRARY NAMES metal REQUIRED)
 endif()
 
-# Define an option for using custom XRT paths
-option(USE_LOCAL_XRT "Use custom XRT include and library paths" OFF)
-
-# Check if USE_LOCAL_XRT is ON
-if(USE_LOCAL_XRT)
-    # Hard code custom XRT paths
-    set(XRT_INCLUDE_DIRS "/usr/include")
-    set(XRT_LIBRARIES "/usr/lib/libxrt_core.so")
-    set(XRT_ADDITIONAL_LIBRARIES "/usr/lib/libxrt_coreutil.so")
-else()
-    # XRT from the bitbake recipe sysroot.
-    set(XRT_INCLUDE_DIRS "${CMAKE_SYSROOT}/usr/include")
-    set(XRT_LIBRARIES "${CMAKE_SYSROOT}/usr/lib/libxrt_core.so")
-    set(XRT_ADDITIONAL_LIBRARIES "${CMAKE_SYSROOT}/usr/lib/libxrt_coreutil.so")
-endif()
-
-if(EXISTS "${XRT_INCLUDE_DIRS}/xrt/xrt_bo.h" AND EXISTS "${XRT_LIBRARIES}")
-    message(STATUS "Found XRT: includes in ${XRT_INCLUDE_DIRS}, libs in ${XRT_LIBRARIES}")
-else()
-    message(FATAL_ERROR "Could not find XRT")
-endif()
+find_path(XRT_INCLUDE_DIRS NAMES xrt/xrt_bo.h REQUIRED)
+find_library(XRT_LIBRARIES NAMES xrt_core REQUIRED)
+find_library(XRT_ADDITIONAL_LIBRARIES NAMES xrt_coreutil REQUIRED)
 
 # Include directories, explicitly excluding deprecated
 include_directories(${XRT_INCLUDE_DIRS})

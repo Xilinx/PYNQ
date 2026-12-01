@@ -3,7 +3,7 @@
 # u-boot SRC_URI: .patch/.diff files apply in do_patch, .cfg fragments merge
 # into the u-boot .config via merge_config.sh in do_configure. Absent/unset ->
 # no board-specific additions.
-PYNQ_BOARD_UBOOT_DIR := "${@d.getVar('BB_ORIGENV', False).getVar('PYNQ_BOARD_UBOOT_DIR', True) or ''}"
+PYNQ_BOARD_UBOOT_DIR ?= ""
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:${@(d.getVar('PYNQ_BOARD_UBOOT_DIR') + ':') if (d.getVar('PYNQ_BOARD_UBOOT_DIR') and os.path.isdir(d.getVar('PYNQ_BOARD_UBOOT_DIR'))) else ''}"
 SRC_URI += "${@' '.join('file://%s' % f for f in sorted(os.listdir(d.getVar('PYNQ_BOARD_UBOOT_DIR')))) if (d.getVar('PYNQ_BOARD_UBOOT_DIR') and os.path.isdir(d.getVar('PYNQ_BOARD_UBOOT_DIR'))) else ''}"
 

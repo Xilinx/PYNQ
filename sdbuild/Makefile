@@ -4,7 +4,7 @@
 
 # Packages enabled in every PYNQ.remote base rootfs. Boards add
 # board-specific remote packages via REMOTE_PACKAGES_<board> in their .spec file.
-REMOTE_PACKAGES ?= grpc pynq-cpp
+REMOTE_PACKAGES ?= packagegroup-pynq-remote
 
 DEFAULT_BOARDDIR := $(CURDIR)/../boards
 BOARDDIR ?= $(DEFAULT_BOARDDIR)
@@ -21,6 +21,8 @@ VERSION := 4.1.0
 KERNEL_VERSION := 2025.2
 QEMU_VERSION := 8.2
 SCRIPT_DIR := $(CURDIR)/scripts
+EDF_SOURCES := $(shell find $(CURDIR)/boot/meta-pynq)
+BOOT_EDF_SOURCES := $(shell find $(addprefix $(CURDIR)/boot/meta-pynq/,conf recipes-bsp recipes-kernel))
 SHELL := /bin/bash
 
 all: real_all
@@ -134,6 +136,7 @@ EXTRA_BOOT_$1 := $$(BUILD_ROOT)/$1.extra_boot
 # BOOT.BIN + kernel Image + system.dtb + kernel modules tarball + zocl.ko
 # into output/boot/<board>/, replacing the Petalinux boot-artefact flow.
 BOARD_EDF_ENV_$1 := $$(BOARDDIR_$1)/edf.env
+BOARD_EDF_SOURCES_$1 := $$(shell find $$(BOARDDIR_$1)/edf_bsp 2>/dev/null) $$(wildcard $$(BOARDDIR_$1)/*.spec)
 
 BOOT_BIN_$1     := $$(BOOT_ROOT_$1)/BOOT.BIN
 KERNEL_IMAGE_$1 := $$(BOOT_ROOT_$1)/Image
@@ -147,7 +150,7 @@ BOOT_STAMP_$1   := $$(BOOT_ROOT_$1)/.boot_built
 BOOT_ENV_$1 := BOARD=$1 BOARD_PATH=$$(BOARDDIR_$1) ARCH=$$(ARCH_$1) \
 	FPGA_MANAGER=$$(FPGA_MANAGER_$1) OUTPUT_DIR=$$(BOOT_ROOT) ROOTDIR=$$(CURDIR)
 
-$$(BOOT_STAMP_$1): $$(BOARD_EDF_ENV_$1) $$(BITSTREAM_ABS_$1) | $$(BOOT_ROOT_$1)
+$$(BOOT_STAMP_$1): $$(BOARD_EDF_ENV_$1) $$(BOARD_EDF_SOURCES_$1) $$(BITSTREAM_ABS_$1) $$(BOOT_EDF_SOURCES) $$(SCRIPT_DIR)/build_edf_boot.sh | $$(BOOT_ROOT_$1)
 	$$(BOOT_ENV_$1) $$(SCRIPT_DIR)/build_edf_boot.sh
 	touch $$@
 
@@ -215,12 +218,12 @@ REMOTE_ENV_$1 := BOARD=$1 BOARD_PATH=$$(BOARDDIR_$1) ARCH=$$(ARCH_$1) \
 	ROOTDIR=$$(CURDIR) REMOTE_ROOTFS_OUT=$$(REMOTE_ROOT_$1) \
 	REMOTE_PACKAGES="$$(REMOTE_PACKAGES) $$(REMOTE_PACKAGES_$1)" RFSoC=$$(RFSoC_$1)
 
-$$(REMOTE_ROOT_$1) : $$(BOARD_EDF_ENV_$1) $$(BOOT_STAMP_$1) | $$(BUILD_ROOT)
+$$(REMOTE_ROOT_$1) : $$(BOARD_EDF_ENV_$1) $$(BOOT_STAMP_$1) $$(EDF_SOURCES) $$(SCRIPT_DIR)/build_edf_remote_rootfs.sh | $$(BUILD_ROOT)
 	$$(REMOTE_ENV_$1) $$(SCRIPT_DIR)/build_edf_remote_rootfs.sh
 
-$$(REMOTE_IMAGE_$1) : $$(REMOTE_ROOT_$1) $$(BOOT_FILES_$1) | $$(IMAGE_ROOT)
+$$(REMOTE_IMAGE_$1) : $$(REMOTE_ROOT_$1) $$(BOOT_FILES_$1) $$(SCRIPT_DIR)/make_sdimage.sh \
+		$$(firstword $$(MAKEFILE_LIST)) | $$(IMAGE_ROOT)
 	ROOTFS_TAR=$$(REMOTE_ROOT_$1) BOOT_DIR=$$(BOOT_ROOT_$1) OUT_IMG=$$@ \
-		ROOT_MARGIN_MB=256 \
 		$$(SCRIPT_DIR)/make_sdimage.sh
 
 pynqremote_$1: $$(REMOTE_IMAGE_$1)
