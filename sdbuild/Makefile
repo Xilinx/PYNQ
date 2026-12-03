@@ -195,8 +195,9 @@ $$(ROOT_$1) : $$(BASE_PATH_$1) $$(BITSTREAM_ABS_$1) $$(STAGE4_DEPENDS_$1) $$(MOD
 	sudo chroot $$(STAGING_$1) /bin/bash -c "/depmod.sh"
 	rm $$(STAGING_$1)/depmod.sh
 	sudo umount -l $$(STAGING_$1)/dev
-	rm -rf $$(EXTRA_BOOT_$1)
+	sudo rm -rf $$(EXTRA_BOOT_$1)
 	sudo cp -r $$(STAGING_$1)/boot $$(EXTRA_BOOT_$1)
+	sudo chown -R $$$$(id -u):$$$$(id -g) $$(EXTRA_BOOT_$1)
 
 	# Clean up any unwanted user directories created during build process
 	# Only keep the xilinx user directory
@@ -397,8 +398,8 @@ pynqremote: $(patsubst %, pynqremote_%, $(BOARDS))
 PACKAGE_CLEAN_%: ;
 
 clean: $(PACKAGE_CLEAN)
-	-rm -rf $(BUILD_ROOT)
-	-rm -rf $(IMAGE_ROOT)
+	sudo rm -rf --one-file-system $(BUILD_ROOT)
+	sudo rm -rf --one-file-system $(IMAGE_ROOT)
 
 .PHONY: dist bsp boot_files images all clean \
 	real_all checkenv sdx_sw sysroot nocheck_images
