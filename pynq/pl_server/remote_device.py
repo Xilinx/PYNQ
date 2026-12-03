@@ -8,6 +8,7 @@ import re
 import datetime
 import warnings
 import uuid
+import weakref
 import numpy as np
 
 import pynq._3rdparty.tinynumpy as tnp
@@ -792,6 +793,13 @@ class RemoteMemory:
                                     overlay_marker=self._state[1] or "", **kwargs)
 
 
+def _release_remote_resource(rpc, request):
+    try:
+        rpc(request, timeout=5)
+    except grpc.RpcError:
+        pass
+
+
 class RemoteGPIO:
     """Internal Helper class to wrap Linux's GPIO Sysfs API.
 
@@ -831,6 +839,12 @@ class RemoteGPIO:
         )
         self._gpio_id = response.gpio_id
         self._exported = True
+        self._finalizer = None
+        if response.shared_ownership:
+            self._finalizer = weakref.finalize(
+                self, _release_remote_resource, self._stub.unexport,
+                gpio_pb2.GpioUnexportRequest(gpio_id=self._gpio_id),
+            )
         
     def read(self):
         """The method to read a value from the GPIO.
@@ -881,10 +895,18 @@ class RemoteGPIO:
         None
 
         """
-        response = self._stub.unexport(
-            gpio_pb2.GpioUnexportRequest(gpio_id=self._gpio_id)
-        )
+        if not self._exported:
+            return
+        try:
+            self._stub.unexport(
+                gpio_pb2.GpioUnexportRequest(gpio_id=self._gpio_id), timeout=5
+            )
+        except grpc.RpcError as error:
+            if error.code() != grpc.StatusCode.NOT_FOUND:
+                raise
         self._exported = False
+        if self._finalizer is not None:
+            self._finalizer.detach()
         
     def release(self):
         """The method to release the GPIO.
@@ -1205,12 +1227,17 @@ class RemoteMMIO:
     """
         self._stub = stub
         response = self._stub.get_mmio(
-            mmio_pb2.GetMmioRequest(base_addr=address, length=length)
+            mmio_pb2.GetMmioRequest(base_addr=address, length=length, releasable=True)
         )
         if response.msg:
             raise RuntimeError(response.msg)
         self.mmio_id = response.mmio_id
         self.length = length
+        # The array hook retains this mapping while any view is still live.
+        weakref.finalize(
+            self, _release_remote_resource, stub.release_mmio,
+            mmio_pb2.ReleaseMmioRequest(mmio_id=self.mmio_id),
+        )
 
         self._hook = _AccessHook(address, self)
         stype = tnp._convert_dtype("u4", to="array")

@@ -21,6 +21,7 @@ private:
     int gpio_index;
     std::string direction;
     std::string gpio_base_path;
+    bool exported_here_ = false;
 
 public:
     /**
@@ -53,6 +54,7 @@ public:
      * Cleans up resources associated with the GPIO pin.
      */
     void unexport();
+    bool unexport_owned();
 
     /**
      * @brief Checks if the GPIO pin is exported
