@@ -391,6 +391,10 @@ class _SGDMAChannel:
         # Zero-Allocate buffer for descriptors: uint32[_num_descr][16]
         # Descriptor is only 52 bytes but each one has to be 64-byte aligned!
         self._descr = allocate(shape=(self._num_descr, 16), dtype=numpy.uint32, target=self.device)
+        # allocate() does not zero a RemoteBuffer: its host staging memory is
+        # uninitialised, and flush() would upload garbage into the reserved,
+        # status and APP words.
+        self._descr[:] = 0
 
         # Idle DMA engine
         self.stop()
@@ -513,8 +517,10 @@ class _SGDMAChannel:
         if not self._flush_before:
             self._active_buffer.invalidate()
 
-        # Work out transferred length
-        self._descr.flush()
+        # Work out transferred length. invalidate() pulls device-written
+        # status back; flush() would overwrite it with the stale host copy
+        # of a RemoteBuffer.
+        self._descr.invalidate()
         self.transferred = 0
         for i in range(0, self._num_descr):
             # XXX if micro mode, this doesn't apply. Count descriptors instead.
@@ -544,8 +550,10 @@ class _SGDMAChannel:
         if not self._flush_before:
             self._active_buffer.invalidate()
 
-        # Work out transferred length
-        self._descr.flush()
+        # Work out transferred length. invalidate() pulls device-written
+        # status back; flush() would overwrite it with the stale host copy
+        # of a RemoteBuffer.
+        self._descr.invalidate()
         self.transferred = 0
         for i in range(0, self._num_descr):
             # XXX if micro mode, this doesn't apply.  Count descriptors instead.
