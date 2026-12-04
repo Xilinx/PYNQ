@@ -548,6 +548,14 @@ public:
         {
             return grpc::Status(grpc::StatusCode::NOT_FOUND, "MMIO Object not found.");
         }
+        if (request->offset() % sizeof(uint32_t))
+        {
+            return grpc::Status(grpc::StatusCode::INVALID_ARGUMENT, "MMIO reads must be word-aligned.");
+        }
+        if (!mmio->contains(request->offset(), sizeof(uint32_t)))
+        {
+            return grpc::Status(grpc::StatusCode::OUT_OF_RANGE, "MMIO read exceeds the mapped region.");
+        }
         uint32_t data = mmio->read(request->offset());
         #ifdef DEBUG
         std::cout << "Function: read, "
