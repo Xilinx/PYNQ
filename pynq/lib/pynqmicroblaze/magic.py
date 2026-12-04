@@ -72,7 +72,10 @@ instance = get_ipython()
 if instance:
     get_ipython().register_magics(MicroblazeMagics)
     display_javascript(js, raw=True)
-    import nest_asyncio
+    try:
+        import nest_asyncio2 as nest_asyncio
+    except ImportError:
+        import nest_asyncio
     nest_asyncio.apply()
 
 

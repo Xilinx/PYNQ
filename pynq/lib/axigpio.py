@@ -2,6 +2,7 @@
 #   SPDX-License-Identifier: BSD-3-Clause
 
 import asyncio
+from .._event_loop import get_event_loop
 
 from pynq import DefaultIP
 
@@ -67,7 +68,7 @@ class AxiGPIO(DefaultIP):
             Use `wait_for_value_async` if using asyncio.
 
             """
-            loop = asyncio.get_event_loop()
+            loop = get_event_loop()
             loop.run_until_complete(
                 asyncio.ensure_future(self.wait_for_value_async(value))
             )

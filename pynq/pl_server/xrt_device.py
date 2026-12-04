@@ -2,6 +2,7 @@
 #   SPDX-License-Identifier: BSD-3-Clause
 
 import asyncio
+from .._event_loop import get_event_loop
 import copy
 import ctypes
 import errno
@@ -244,7 +245,7 @@ class XrtDevice(Device):
         self._find_sysfs()
         self.active_bos = []
         self._bo_cache = []
-        self._loop = asyncio.get_event_loop()
+        self._loop = get_event_loop()
         self._streams = {}
 
     def _get_handle(self):
