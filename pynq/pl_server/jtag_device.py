@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 
 import collections
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 import ctypes
 from importlib.resources import as_file, files
 import math
@@ -12,6 +12,7 @@ import shutil
 import signal
 import socket
 import subprocess
+from tempfile import TemporaryDirectory
 import threading
 import time
 from pathlib import Path
@@ -20,6 +21,7 @@ import numpy as np
 from pynq.buffer import PynqBuffer
 from pynqmetadata.frontends import Metadata
 from pynqmetadata.views.runtime import RuntimeMetadataParser
+from pynqutils.build_utils import XsaParser
 
 from .device import Device
 
@@ -349,12 +351,29 @@ class JtagMemory:
             ctypes.memmove(pointer, data[start - first:start - first + size], size)
 
 
+@contextmanager
+def _overlay_files(path):
+    if path.suffix.lower() != ".xsa":
+        yield path, path.with_suffix(".hwh")
+        return
+
+    with TemporaryDirectory(prefix="pynq-jtag-") as directory:
+        xsa = XsaParser(str(path), extract_dir=directory)
+        bitstreams = xsa.bitstreamPaths or ()
+        handoffs = xsa.defaultHwhPaths
+        if len(bitstreams) != 1 or len(handoffs) != 1:
+            raise ValueError(f"{path}: expected one bitstream and one default hardware handoff")
+        yield Path(bitstreams[0]), Path(handoffs[0])
+
+
 class JtagDevice(Device):
     """A host-controlled FPGA containing one 32-bit JTAG-to-AXI master.
 
     Requires Vivado or Vivado Lab and hw_server on PATH. Pass a complete
     hardware target name when more than one cable is connected. Close the
     device, preferably using a context manager, to release its processes.
+    An overlay may be a bitstream with an adjacent HWH or a fixed XSA
+    containing one bitstream and a top-level hardware handoff.
     """
 
     def __init__(self, target=None):
@@ -376,10 +395,14 @@ class JtagDevice(Device):
     def get_bitfile_metadata(self, bitfile_name, partial=False):
         if partial:
             raise NotImplementedError("JTAG partial bitstreams are unavailable")
-        hwh = Path(bitfile_name).with_suffix(".hwh")
-        if not hwh.is_file():
-            raise FileNotFoundError(hwh)
-        metadata = Metadata(input=hwh)
+        with _overlay_files(Path(bitfile_name)) as (_, handoff):
+            return self._parse_hwh(handoff)
+
+    @staticmethod
+    def _parse_hwh(handoff):
+        if not handoff.is_file():
+            raise FileNotFoundError(handoff)
+        metadata = Metadata(input=handoff)
         masters = [
             core for core in metadata.blocks.values()
             if core.vlnv.name == "jtag_axi"
@@ -391,14 +414,14 @@ class JtagDevice(Device):
     def download(self, bitstream, parser=None):
         if bitstream.partial:
             raise NotImplementedError("JTAG partial bitstreams are unavailable")
-        with self._lock:
+        with self._lock, _overlay_files(Path(bitstream.bitfile_name)) as (path, handoff):
             if parser is None:
-                parser = self.get_bitfile_metadata(bitstream.bitfile_name)
+                parser = self._parse_hwh(handoff)
             self.timestamp = ""
             self.bitfile_name = ""
             self._generation = object()
             self._memories.clear()
-            self._session.request("program", str(bitstream.bitfile_name).encode().hex(), timeout=120)
+            self._session.request("program", str(path).encode().hex(), timeout=120)
             self.parser = parser
             self.systemgraph = parser.systemgraph
             self.post_download(bitstream, parser)
