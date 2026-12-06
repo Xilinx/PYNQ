@@ -5,12 +5,14 @@ from typing import ClassVar as _ClassVar, Optional as _Optional
 DESCRIPTOR: _descriptor.FileDescriptor
 
 class GetMmioRequest(_message.Message):
-    __slots__ = ("base_addr", "length")
+    __slots__ = ("base_addr", "length", "releasable")
     BASE_ADDR_FIELD_NUMBER: _ClassVar[int]
     LENGTH_FIELD_NUMBER: _ClassVar[int]
+    RELEASABLE_FIELD_NUMBER: _ClassVar[int]
     base_addr: int
     length: int
-    def __init__(self, base_addr: _Optional[int] = ..., length: _Optional[int] = ...) -> None: ...
+    releasable: bool
+    def __init__(self, base_addr: _Optional[int] = ..., length: _Optional[int] = ..., releasable: bool = ...) -> None: ...
 
 class GetMmioResponse(_message.Message):
     __slots__ = ("status", "msg", "mmio_id")
@@ -61,3 +63,13 @@ class WriteResponse(_message.Message):
     status: bool
     msg: str
     def __init__(self, status: bool = ..., msg: _Optional[str] = ...) -> None: ...
+
+class ReleaseMmioRequest(_message.Message):
+    __slots__ = ("mmio_id",)
+    MMIO_ID_FIELD_NUMBER: _ClassVar[int]
+    mmio_id: str
+    def __init__(self, mmio_id: _Optional[str] = ...) -> None: ...
+
+class ReleaseMmioResponse(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...

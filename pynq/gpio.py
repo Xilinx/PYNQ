@@ -239,8 +239,10 @@ class GPIO:
         None
 
         """
-        self._impl.unexport()
-        del self._impl
+        impl = getattr(self, "_impl", None)
+        if impl is not None:
+            impl.unexport()
+            del self._impl
 
 
     @staticmethod

@@ -14,7 +14,7 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\ngpio.proto\x12\x04gpio\"2\n\x0eGetGpioRequest\x12\r\n\x05index\x18\x01 \x01(\x05\x12\x11\n\tdirection\x18\x02 \x01(\t\"U\n\x0fGetGpioResponse\x12\x14\n\x07message\x18\x02 \x01(\tH\x00\x88\x01\x01\x12\x14\n\x07gpio_id\x18\x03 \x01(\tH\x01\x88\x01\x01\x42\n\n\x08_messageB\n\n\x08_gpio_id\"\"\n\x0fGpioReadRequest\x12\x0f\n\x07gpio_id\x18\x01 \x01(\t\"R\n\x10GpioReadResponse\x12\x14\n\x07message\x18\x02 \x01(\tH\x00\x88\x01\x01\x12\x12\n\x05value\x18\x03 \x01(\x05H\x01\x88\x01\x01\x42\n\n\x08_messageB\x08\n\x06_value\"2\n\x10GpioWriteRequest\x12\x0f\n\x07gpio_id\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\x05\"\x13\n\x11GpioWriteResponse\"&\n\x13GpioUnexportRequest\x12\x0f\n\x07gpio_id\x18\x01 \x01(\t\"\x16\n\x14GpioUnexportResponse\"(\n\x15GpioIsExportedRequest\x12\x0f\n\x07gpio_id\x18\x01 \x01(\t\"B\n\x16GpioIsExportedResponse\x12\x18\n\x0bis_exported\x18\x03 \x01(\x08H\x00\x88\x01\x01\x42\x0e\n\x0c_is_exported\"D\n\x16GetGpioBasePathRequest\x12\x19\n\x0ctarget_label\x18\x01 \x01(\tH\x00\x88\x01\x01\x42\x0f\n\r_target_label\"?\n\x17GetGpioBasePathResponse\x12\x16\n\tbase_path\x18\x03 \x01(\tH\x00\x88\x01\x01\x42\x0c\n\n_base_path\"A\n\x13GetGpioNPinsRequest\x12\x19\n\x0ctarget_label\x18\x01 \x01(\tH\x00\x88\x01\x01\x42\x0f\n\r_target_label\"4\n\x14GetGpioNPinsResponse\x12\x12\n\x05npins\x18\x01 \x01(\x05H\x00\x88\x01\x01\x42\x08\n\x06_npins2\xd9\x03\n\x04Gpio\x12\x37\n\x08get_gpio\x12\x14.gpio.GetGpioRequest\x1a\x15.gpio.GetGpioResponse\x12\x35\n\x04read\x12\x15.gpio.GpioReadRequest\x1a\x16.gpio.GpioReadResponse\x12\x38\n\x05write\x12\x16.gpio.GpioWriteRequest\x1a\x17.gpio.GpioWriteResponse\x12\x41\n\x08unexport\x12\x19.gpio.GpioUnexportRequest\x1a\x1a.gpio.GpioUnexportResponse\x12H\n\x0bis_exported\x12\x1b.gpio.GpioIsExportedRequest\x1a\x1c.gpio.GpioIsExportedResponse\x12Q\n\x12get_gpio_base_path\x12\x1c.gpio.GetGpioBasePathRequest\x1a\x1d.gpio.GetGpioBasePathResponse\x12G\n\x0eget_gpio_npins\x12\x19.gpio.GetGpioNPinsRequest\x1a\x1a.gpio.GetGpioNPinsResponseb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\ngpio.proto\x12\x04gpio\"2\n\x0eGetGpioRequest\x12\r\n\x05index\x18\x01 \x01(\x05\x12\x11\n\tdirection\x18\x02 \x01(\t\"o\n\x0fGetGpioResponse\x12\x14\n\x07message\x18\x02 \x01(\tH\x00\x88\x01\x01\x12\x14\n\x07gpio_id\x18\x03 \x01(\tH\x01\x88\x01\x01\x12\x18\n\x10shared_ownership\x18\x04 \x01(\x08\x42\n\n\x08_messageB\n\n\x08_gpio_id\"\"\n\x0fGpioReadRequest\x12\x0f\n\x07gpio_id\x18\x01 \x01(\t\"R\n\x10GpioReadResponse\x12\x14\n\x07message\x18\x02 \x01(\tH\x00\x88\x01\x01\x12\x12\n\x05value\x18\x03 \x01(\x05H\x01\x88\x01\x01\x42\n\n\x08_messageB\x08\n\x06_value\"2\n\x10GpioWriteRequest\x12\x0f\n\x07gpio_id\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\x05\"\x13\n\x11GpioWriteResponse\"&\n\x13GpioUnexportRequest\x12\x0f\n\x07gpio_id\x18\x01 \x01(\t\"\x16\n\x14GpioUnexportResponse\"(\n\x15GpioIsExportedRequest\x12\x0f\n\x07gpio_id\x18\x01 \x01(\t\"B\n\x16GpioIsExportedResponse\x12\x18\n\x0bis_exported\x18\x03 \x01(\x08H\x00\x88\x01\x01\x42\x0e\n\x0c_is_exported\"D\n\x16GetGpioBasePathRequest\x12\x19\n\x0ctarget_label\x18\x01 \x01(\tH\x00\x88\x01\x01\x42\x0f\n\r_target_label\"?\n\x17GetGpioBasePathResponse\x12\x16\n\tbase_path\x18\x03 \x01(\tH\x00\x88\x01\x01\x42\x0c\n\n_base_path\"A\n\x13GetGpioNPinsRequest\x12\x19\n\x0ctarget_label\x18\x01 \x01(\tH\x00\x88\x01\x01\x42\x0f\n\r_target_label\"4\n\x14GetGpioNPinsResponse\x12\x12\n\x05npins\x18\x01 \x01(\x05H\x00\x88\x01\x01\x42\x08\n\x06_npins2\xd9\x03\n\x04Gpio\x12\x37\n\x08get_gpio\x12\x14.gpio.GetGpioRequest\x1a\x15.gpio.GetGpioResponse\x12\x35\n\x04read\x12\x15.gpio.GpioReadRequest\x1a\x16.gpio.GpioReadResponse\x12\x38\n\x05write\x12\x16.gpio.GpioWriteRequest\x1a\x17.gpio.GpioWriteResponse\x12\x41\n\x08unexport\x12\x19.gpio.GpioUnexportRequest\x1a\x1a.gpio.GpioUnexportResponse\x12H\n\x0bis_exported\x12\x1b.gpio.GpioIsExportedRequest\x1a\x1c.gpio.GpioIsExportedResponse\x12Q\n\x12get_gpio_base_path\x12\x1c.gpio.GetGpioBasePathRequest\x1a\x1d.gpio.GetGpioBasePathResponse\x12G\n\x0eget_gpio_npins\x12\x19.gpio.GetGpioNPinsRequest\x1a\x1a.gpio.GetGpioNPinsResponseb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -24,31 +24,31 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_GETGPIOREQUEST']._serialized_start=20
   _globals['_GETGPIOREQUEST']._serialized_end=70
   _globals['_GETGPIORESPONSE']._serialized_start=72
-  _globals['_GETGPIORESPONSE']._serialized_end=157
-  _globals['_GPIOREADREQUEST']._serialized_start=159
-  _globals['_GPIOREADREQUEST']._serialized_end=193
-  _globals['_GPIOREADRESPONSE']._serialized_start=195
-  _globals['_GPIOREADRESPONSE']._serialized_end=277
-  _globals['_GPIOWRITEREQUEST']._serialized_start=279
-  _globals['_GPIOWRITEREQUEST']._serialized_end=329
-  _globals['_GPIOWRITERESPONSE']._serialized_start=331
-  _globals['_GPIOWRITERESPONSE']._serialized_end=350
-  _globals['_GPIOUNEXPORTREQUEST']._serialized_start=352
-  _globals['_GPIOUNEXPORTREQUEST']._serialized_end=390
-  _globals['_GPIOUNEXPORTRESPONSE']._serialized_start=392
-  _globals['_GPIOUNEXPORTRESPONSE']._serialized_end=414
-  _globals['_GPIOISEXPORTEDREQUEST']._serialized_start=416
-  _globals['_GPIOISEXPORTEDREQUEST']._serialized_end=456
-  _globals['_GPIOISEXPORTEDRESPONSE']._serialized_start=458
-  _globals['_GPIOISEXPORTEDRESPONSE']._serialized_end=524
-  _globals['_GETGPIOBASEPATHREQUEST']._serialized_start=526
-  _globals['_GETGPIOBASEPATHREQUEST']._serialized_end=594
-  _globals['_GETGPIOBASEPATHRESPONSE']._serialized_start=596
-  _globals['_GETGPIOBASEPATHRESPONSE']._serialized_end=659
-  _globals['_GETGPIONPINSREQUEST']._serialized_start=661
-  _globals['_GETGPIONPINSREQUEST']._serialized_end=726
-  _globals['_GETGPIONPINSRESPONSE']._serialized_start=728
-  _globals['_GETGPIONPINSRESPONSE']._serialized_end=780
-  _globals['_GPIO']._serialized_start=783
-  _globals['_GPIO']._serialized_end=1256
+  _globals['_GETGPIORESPONSE']._serialized_end=183
+  _globals['_GPIOREADREQUEST']._serialized_start=185
+  _globals['_GPIOREADREQUEST']._serialized_end=219
+  _globals['_GPIOREADRESPONSE']._serialized_start=221
+  _globals['_GPIOREADRESPONSE']._serialized_end=303
+  _globals['_GPIOWRITEREQUEST']._serialized_start=305
+  _globals['_GPIOWRITEREQUEST']._serialized_end=355
+  _globals['_GPIOWRITERESPONSE']._serialized_start=357
+  _globals['_GPIOWRITERESPONSE']._serialized_end=376
+  _globals['_GPIOUNEXPORTREQUEST']._serialized_start=378
+  _globals['_GPIOUNEXPORTREQUEST']._serialized_end=416
+  _globals['_GPIOUNEXPORTRESPONSE']._serialized_start=418
+  _globals['_GPIOUNEXPORTRESPONSE']._serialized_end=440
+  _globals['_GPIOISEXPORTEDREQUEST']._serialized_start=442
+  _globals['_GPIOISEXPORTEDREQUEST']._serialized_end=482
+  _globals['_GPIOISEXPORTEDRESPONSE']._serialized_start=484
+  _globals['_GPIOISEXPORTEDRESPONSE']._serialized_end=550
+  _globals['_GETGPIOBASEPATHREQUEST']._serialized_start=552
+  _globals['_GETGPIOBASEPATHREQUEST']._serialized_end=620
+  _globals['_GETGPIOBASEPATHRESPONSE']._serialized_start=622
+  _globals['_GETGPIOBASEPATHRESPONSE']._serialized_end=685
+  _globals['_GETGPIONPINSREQUEST']._serialized_start=687
+  _globals['_GETGPIONPINSREQUEST']._serialized_end=752
+  _globals['_GETGPIONPINSRESPONSE']._serialized_start=754
+  _globals['_GETGPIONPINSRESPONSE']._serialized_end=806
+  _globals['_GPIO']._serialized_start=809
+  _globals['_GPIO']._serialized_end=1282
 # @@protoc_insertion_point(module_scope)

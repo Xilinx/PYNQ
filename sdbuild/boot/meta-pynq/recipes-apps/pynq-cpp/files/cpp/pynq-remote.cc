@@ -80,6 +80,8 @@ using mmio::GetMmioResponse;
 using mmio::Mmio;
 using mmio::ReadRequest;
 using mmio::ReadResponse;
+using mmio::ReleaseMmioRequest;
+using mmio::ReleaseMmioResponse;
 using mmio::WriteRequest;
 using mmio::WriteResponse;
 using remote_device::DownloadRequest;
@@ -145,6 +147,15 @@ using xrfdc::GetDACCompModeResponse;
 
 #define DEBUG
 
+static std::string new_resource_session()
+{
+    std::ifstream source("/proc/sys/kernel/random/uuid");
+    std::string session;
+    if (!(source >> session))
+        throw std::runtime_error("Cannot create remote resource session");
+    return session;
+}
+
 class BufferImpl final : public RemoteBuffer::Service
 {
 private:
@@ -156,17 +167,8 @@ private:
     std::string active_marker_;
     bool valid_ = true;
     std::unordered_map<std::string, std::unique_ptr<BufferRemote>> buffers_;
-    const std::string session_ = new_session();
+    const std::string session_ = new_resource_session();
     uint64_t next_buffer_ = 0;
-
-    static std::string new_session()
-    {
-        std::ifstream source("/proc/sys/kernel/random/uuid");
-        std::string session;
-        if (!(source >> session))
-            throw std::runtime_error("Cannot create remote buffer session");
-        return session;
-    }
 
     bool ready()
     {
@@ -481,27 +483,24 @@ class MMIOImpl final : public Mmio::Service
      * @brief Implements the gRPC service for managing MMIO objects.
      */
 private:
-    std::unordered_map<std::string, std::unique_ptr<MMIO>> mmios_; ///< Map to store MMIO objects
+    struct Mapping {
+        std::unique_ptr<MMIO> mmio;
+        size_t handles = 0;
+        std::string legacy_handle;
+    };
+    std::map<std::pair<uint64_t, uint64_t>, Mapping> mappings_;
+    std::unordered_map<std::string, decltype(mappings_)::iterator> handles_;
     std::mutex mmio_mutex_;
+    const std::string session_ = new_resource_session();
+    uint64_t next_handle_ = 0;
 
-public:
-    /**
-     * @brief Finds an MMIO object by its ID.
-     * Searches the internal map for an MMIO object with the given identifier.
-     * @param mmio_id Identifier for the MMIO object.
-     * @return Pointer to the MMIO object, or nullptr if not found.
-     */
     MMIO *findMMIO(const std::string &mmio_id)
     {
-        std::lock_guard<std::mutex> lock(mmio_mutex_);
-        auto it = mmios_.find(mmio_id);
-        if (it != mmios_.end())
-        {
-            return it->second.get();
-        }
-        return nullptr;
+        auto handle = handles_.find(mmio_id);
+        return handle == handles_.end() ? nullptr : handle->second->second.mmio.get();
     }
 
+public:
     /**
      * @brief Handles the GetMmio gRPC request.
      * Creates or reuses the requested physical mapping and returns its identifier.
@@ -520,16 +519,44 @@ public:
         #endif
         if (request->length() == 0)
             return Status(grpc::StatusCode::INVALID_ARGUMENT, "MMIO length must be positive.");
-        const auto mmio_id = std::to_string(request->base_addr()) + ":" + std::to_string(request->length());
+        const auto key = std::make_pair(request->base_addr(), request->length());
         std::lock_guard<std::mutex> lock(mmio_mutex_);
-        if (mmios_.find(mmio_id) == mmios_.end())
+        auto mapping = mappings_.find(key);
+        if (mapping == mappings_.end())
         {
             auto mmio = std::make_unique<MMIO>(request->base_addr(), request->length());
             if (!mmio->contains(0, 0))
                 return Status(grpc::StatusCode::INTERNAL, "Cannot map MMIO region.");
-            mmios_.emplace(mmio_id, std::move(mmio));
+            mapping = mappings_.emplace(key, Mapping{std::move(mmio)}).first;
         }
+        auto &legacy_handle = mapping->second.legacy_handle;
+        if (!request->releasable() && !legacy_handle.empty())
+        {
+            response->set_mmio_id(legacy_handle);
+            return grpc::Status::OK;
+        }
+        const auto mmio_id = session_ + ":" + std::to_string(next_handle_++);
+        handles_.emplace(mmio_id, mapping);
+        ++mapping->second.handles;
+        if (!request->releasable())
+            legacy_handle = mmio_id;
         response->set_mmio_id(mmio_id);
+        return grpc::Status::OK;
+    }
+
+    Status release_mmio(ServerContext *, const ReleaseMmioRequest *request, ReleaseMmioResponse *) override
+    {
+        std::lock_guard<std::mutex> lock(mmio_mutex_);
+        auto handle = handles_.find(request->mmio_id());
+        if (handle != handles_.end())
+        {
+            auto mapping = handle->second;
+            if (mapping->second.legacy_handle == handle->first)
+                return grpc::Status::OK;
+            handles_.erase(handle);
+            if (--mapping->second.handles == 0)
+                mappings_.erase(mapping);
+        }
         return grpc::Status::OK;
     }
 
@@ -543,6 +570,7 @@ public:
      */
     Status read(ServerContext *context, const ReadRequest *request, ReadResponse *response) override
     {
+        std::lock_guard<std::mutex> lock(mmio_mutex_);
         MMIO *mmio = findMMIO(request->mmio_id());
         if (!mmio)
         {
@@ -578,6 +606,7 @@ public:
                   << std::dec
                   << std::endl;
         #endif
+        std::lock_guard<std::mutex> lock(mmio_mutex_);
         MMIO *mmio = findMMIO(request->mmio_id());
         if (!mmio)
         {
@@ -609,21 +638,11 @@ class GPIOImpl final : public Gpio::Service
      * @brief Implements the gRPC service for managing GPIO objects.
      */
 private:
-    std::unordered_map<std::string, std::unique_ptr<GPIO>> gpios_; ///< Map to store GPIO objects
-    uint64_t count = 0;                                            ///< Counter for generating GPIO IDs}
-
-public:
-    /**
-     * @brief Adds a new GPIO object.
-     * Creates and stores a new GPIO object with the given index, direction and identifier.
-     * @param index Index of the GPIO.
-     * @param direction Direction of the GPIO.
-     * @param gpio_id Identifier for the GPIO object.
-     */
-    void addGPIO(uint32_t index, std::string direction, std::string gpio_id)
-    {
-        gpios_[gpio_id] = std::make_unique<GPIO>(index, direction);
-    }
+    std::unordered_map<int32_t, std::shared_ptr<GPIO>> pins_;
+    std::unordered_map<std::string, std::shared_ptr<GPIO>> gpios_;
+    std::mutex gpio_mutex_;
+    const std::string session_ = new_resource_session();
+    uint64_t next_handle_ = 0;
 
     /**
      * @brief Finds a GPIO object by its ID.
@@ -641,6 +660,7 @@ public:
         return nullptr;
     }
 
+public:
     /**
      * @brief Handles the GetGpio gRPC request.
      * Creates a new GPIO object based on the request parameters and returns its identifier.
@@ -657,10 +677,28 @@ public:
                   << "direction=" << request->direction()
                   << std::endl;
         #endif
-        std::string gpio_id = std::to_string(count);
-        addGPIO(request->index(), request->direction(), gpio_id);
-        count += 1;
+        if (request->index() < 0 || (request->direction() != "in" && request->direction() != "out"))
+            return Status(grpc::StatusCode::INVALID_ARGUMENT, "GPIO requires a nonnegative index and an in or out direction.");
+        std::lock_guard<std::mutex> lock(gpio_mutex_);
+        auto pin = pins_.find(request->index());
+        if (pin == pins_.end())
+        {
+            try
+            {
+                auto gpio = std::make_shared<GPIO>(request->index(), request->direction());
+                pin = pins_.emplace(request->index(), std::move(gpio)).first;
+            }
+            catch (const std::runtime_error &error)
+            {
+                return Status(grpc::StatusCode::FAILED_PRECONDITION, error.what());
+            }
+        }
+        if (pin->second->get_direction() != request->direction())
+            return Status(grpc::StatusCode::FAILED_PRECONDITION, "GPIO is already in use in the other direction.");
+        auto gpio_id = session_ + ":" + std::to_string(next_handle_++);
+        gpios_.emplace(gpio_id, pin->second);
         response->set_gpio_id(gpio_id);
+        response->set_shared_ownership(true);
         return grpc::Status::OK;
     }
 
@@ -674,6 +712,7 @@ public:
      */
     Status read(ServerContext *context, const GpioReadRequest *request, GpioReadResponse *response) override
     {
+        std::lock_guard<std::mutex> lock(gpio_mutex_);
         GPIO *gpio = findGPIO(request->gpio_id());
         if (!gpio)
         {
@@ -707,6 +746,7 @@ public:
                   << std::dec
                   << std::endl;
         #endif
+        std::lock_guard<std::mutex> lock(gpio_mutex_);
         GPIO *gpio = findGPIO(request->gpio_id());
         if (!gpio)
         {
@@ -732,13 +772,18 @@ public:
                   << std::dec
                   << std::endl;
         #endif
-        GPIO *gpio = findGPIO(request->gpio_id());
-        if (!gpio)
+        std::lock_guard<std::mutex> lock(gpio_mutex_);
+        auto handle = gpios_.find(request->gpio_id());
+        if (handle == gpios_.end())
+            return grpc::Status::OK;
+        // The pin registry and this handle are the last owners.
+        if (handle->second.use_count() == 2)
         {
-            return grpc::Status(grpc::StatusCode::NOT_FOUND, "GPIO Object not found.");
+            if (!handle->second->unexport_owned())
+                return Status(grpc::StatusCode::INTERNAL, "Cannot unexport GPIO.");
+            pins_.erase(handle->second->get_index());
         }
-        gpio->unexport();
-        gpios_.erase(request->gpio_id());
+        gpios_.erase(handle);
         return grpc::Status::OK;
     }
 
@@ -758,6 +803,7 @@ public:
                   << std::dec
                   << std::endl;
         #endif
+        std::lock_guard<std::mutex> lock(gpio_mutex_);
         GPIO *gpio = findGPIO(request->gpio_id());
         response->set_is_exported(gpio != nullptr && gpio->is_exported());
         return grpc::Status::OK;

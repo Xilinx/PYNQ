@@ -13,12 +13,14 @@ class GetGpioRequest(_message.Message):
     def __init__(self, index: _Optional[int] = ..., direction: _Optional[str] = ...) -> None: ...
 
 class GetGpioResponse(_message.Message):
-    __slots__ = ("message", "gpio_id")
+    __slots__ = ("message", "gpio_id", "shared_ownership")
     MESSAGE_FIELD_NUMBER: _ClassVar[int]
     GPIO_ID_FIELD_NUMBER: _ClassVar[int]
+    SHARED_OWNERSHIP_FIELD_NUMBER: _ClassVar[int]
     message: str
     gpio_id: str
-    def __init__(self, message: _Optional[str] = ..., gpio_id: _Optional[str] = ...) -> None: ...
+    shared_ownership: bool
+    def __init__(self, message: _Optional[str] = ..., gpio_id: _Optional[str] = ..., shared_ownership: bool = ...) -> None: ...
 
 class GpioReadRequest(_message.Message):
     __slots__ = ("gpio_id",)
