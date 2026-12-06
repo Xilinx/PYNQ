@@ -6,7 +6,12 @@ PACKAGE_BUILD_pynq += ${PYNQ_UPDATE}
 PACKAGE_BUILD_pynq += $(PYNQ_METADATA) $(PYNQ_UTILS)
 
 ifdef REBUILD_PYNQ_SDIST
-PACKAGE_BUILD_pynq += $(shell find "$(ROOTDIR)/../pynq" \
+PYNQ_SDIST_SOURCES := $(shell find "$(ROOTDIR)/../pynq" \
     -name '__pycache__' -prune -o -name '*.pyc' -prune -o -print \
     | sed 's/ /\\ /g')
+PACKAGE_BUILD_pynq += $(PYNQ_SDIST_SOURCES)
+
+# Source prerequisites are inputs, including extensionless files beside C sources.
+# Prevent GNU Make from applying built-in compilation rules to those files.
+$(PYNQ_SDIST_SOURCES): ;
 endif
