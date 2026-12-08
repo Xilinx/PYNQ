@@ -183,6 +183,24 @@ public:
 		commit = true;
 	}
 
+	// Release everything the constructor acquired. Without this the mmap and the
+	// PRIME dma-buf fd keep the DRM file (and its master) alive after
+	// DisplayPort.close(), so X cannot become DRM master while the process lives.
+	~frame() {
+		if (data && data != MAP_FAILED) {
+			munmap(data, size);
+		}
+		drmModeRmFB(m_fd, fb_handle);
+		close(m_buf_fd);
+		drm_mode_destroy_dumb dreq;
+		memset(&dreq, 0, sizeof(dreq));
+		dreq.handle = bo_handle;
+		drmIoctl(m_fd, DRM_IOCTL_MODE_DESTROY_DUMB, &dreq);
+	}
+
+	frame(const frame&) = delete;
+	frame& operator=(const frame&) = delete;
+
 	int bo_handle;
 	uint32_t fb_handle;
 	void* data;
