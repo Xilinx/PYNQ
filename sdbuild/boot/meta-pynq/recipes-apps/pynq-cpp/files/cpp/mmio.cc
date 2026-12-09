@@ -1,7 +1,5 @@
 #include "mmio.h"
 
-#define DEBUG
-
 MMIO::MMIO(off_t base_address, size_t length_p)
     : virt_base(0), virt_offset(0), length(0), mapped_base(nullptr)
 {
@@ -45,11 +43,12 @@ uint32_t MMIO::read(uint64_t offset)
         std::cerr << "Error: memory not mapped" << std::endl;
         return 0;
     }
-    uint32_t *ptr = reinterpret_cast<uint32_t *>(static_cast<char *>(mapped_base) + virt_offset);
+    volatile uint32_t *ptr = reinterpret_cast<volatile uint32_t *>(static_cast<char *>(mapped_base) + virt_offset);
+    uint32_t data = ptr[idx];
 #ifdef DEBUG
-    std::cout << "MMIO Read from " << static_cast<void *>(mapped_base) << " Data: " << ptr[idx] << " Offset: " << offset << std::endl;
+    std::cout << "MMIO Read from " << static_cast<void *>(mapped_base) << " Data: " << data << " Offset: " << offset << std::endl;
 #endif
-    return ptr[idx];
+    return data;
 }
 
 void MMIO::write(uint32_t data, uint64_t offset)
@@ -60,7 +59,7 @@ void MMIO::write(uint32_t data, uint64_t offset)
         std::cerr << "Error: memory not mapped" << std::endl;
         return;
     }
-    uint32_t *ptr = reinterpret_cast<uint32_t *>(static_cast<char *>(mapped_base) + virt_offset);
+    volatile uint32_t *ptr = reinterpret_cast<volatile uint32_t *>(static_cast<char *>(mapped_base) + virt_offset);
 #ifdef DEBUG
     std::cout << "MMIO Write to " << static_cast<void *>(mapped_base) << " Data: " << data << " Offset: " << offset << std::endl;
 #endif
