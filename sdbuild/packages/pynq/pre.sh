@@ -25,8 +25,30 @@ sudo cp $script_dir/boardname.sh $target/etc/profile.d
 
 
 # 2. Create and copy the REVISION file
-echo "Release 4.1.0 (Hamilton) $(date +'%Y_%m_%d') $(git rev-parse --short=7 --verify HEAD)" \
+release_version="4.1.0"
+release_codename="Hamilton"
+echo "Release ${release_version} (${release_codename}) $(date +'%Y_%m_%d') $(git rev-parse --short=7 --verify HEAD)" \
 	> $BUILD_ROOT/PYNQ/REVISION
+
+# 2b. Keep os-release and lsb-release consistent with REVISION. The base rootfs
+# can be a prebuilt tarball created by an older release, in which case the
+# os-release/lsb-release patches applied when it was created are stale and the
+# image reports the previous version (e.g. 4.0.0 Verona in a 4.1.0 image).
+os_release=$target/usr/lib/os-release
+if [ -f "$os_release" ]; then
+    sudo sed -i \
+        -e "s/^VERSION=.*/VERSION=\"${release_version} (${release_codename})\"/" \
+        -e "s/^VERSION_ID=.*/VERSION_ID=\"${release_version}\"/" \
+        -e "s/^VERSION_CODENAME=.*/VERSION_CODENAME=${release_codename}/" \
+        "$os_release"
+fi
+lsb_release=$target/etc/lsb-release
+if [ -f "$lsb_release" ]; then
+    sudo sed -i \
+        -e "s/^DISTRIB_RELEASE=.*/DISTRIB_RELEASE=v${release_version}/" \
+        -e "s/^DISTRIB_CODENAME=.*/DISTRIB_CODENAME=${release_codename}/" \
+        "$lsb_release"
+fi
 
 if [ ${PYNQ_BOARD} != "Unknown" ]; then
 	cd ${PYNQ_BOARDDIR}
