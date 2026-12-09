@@ -1,0 +1,10 @@
+[Match]
+Name=usb*
+
+[Network]
+Address=192.168.3.1/24
+DHCPServer=yes
+
+[DHCPServer]
+PoolOffset=100
+PoolSize=20

@@ -1,0 +1,12 @@
+[Unit]
+Description=PYNQ.remote USB network gadget (NCM, 192.168.3.1)
+ConditionPathIsDirectory=/sys/class/udc
+After=sys-kernel-config.mount
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/pynq-usb-gadget.sh
+
+[Install]
+WantedBy=multi-user.target
