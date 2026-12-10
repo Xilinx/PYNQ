@@ -5,4 +5,79 @@
 		interrupt-parent = <&gic>;
 		interrupts = <0x0 0x59 0x4>;
 	};
+	fabric-irq0-1 {
+		compatible = "generic-uio";
+		interrupt-parent = <&gic>;
+		interrupts = <0x0 0x5a 0x4>;
+	};
+	fabric-irq0-2 {
+		compatible = "generic-uio";
+		interrupt-parent = <&gic>;
+		interrupts = <0x0 0x5b 0x4>;
+	};
+	fabric-irq0-3 {
+		compatible = "generic-uio";
+		interrupt-parent = <&gic>;
+		interrupts = <0x0 0x5c 0x4>;
+	};
+	fabric-irq0-4 {
+		compatible = "generic-uio";
+		interrupt-parent = <&gic>;
+		interrupts = <0x0 0x5d 0x4>;
+	};
+	fabric-irq0-5 {
+		compatible = "generic-uio";
+		interrupt-parent = <&gic>;
+		interrupts = <0x0 0x5e 0x4>;
+	};
+	fabric-irq0-6 {
+		compatible = "generic-uio";
+		interrupt-parent = <&gic>;
+		interrupts = <0x0 0x5f 0x4>;
+	};
+	fabric-irq0-7 {
+		compatible = "generic-uio";
+		interrupt-parent = <&gic>;
+		interrupts = <0x0 0x60 0x4>;
+	};
+	fabric-irq1-0 {
+		compatible = "generic-uio";
+		interrupt-parent = <&gic>;
+		interrupts = <0x0 0x68 0x4>;
+	};
+	fabric-irq1-1 {
+		compatible = "generic-uio";
+		interrupt-parent = <&gic>;
+		interrupts = <0x0 0x69 0x4>;
+	};
+	fabric-irq1-2 {
+		compatible = "generic-uio";
+		interrupt-parent = <&gic>;
+		interrupts = <0x0 0x6a 0x4>;
+	};
+	fabric-irq1-3 {
+		compatible = "generic-uio";
+		interrupt-parent = <&gic>;
+		interrupts = <0x0 0x6b 0x4>;
+	};
+	fabric-irq1-4 {
+		compatible = "generic-uio";
+		interrupt-parent = <&gic>;
+		interrupts = <0x0 0x6c 0x4>;
+	};
+	fabric-irq1-5 {
+		compatible = "generic-uio";
+		interrupt-parent = <&gic>;
+		interrupts = <0x0 0x6d 0x4>;
+	};
+	fabric-irq1-6 {
+		compatible = "generic-uio";
+		interrupt-parent = <&gic>;
+		interrupts = <0x0 0x6e 0x4>;
+	};
+	fabric-irq1-7 {
+		compatible = "generic-uio";
+		interrupt-parent = <&gic>;
+		interrupts = <0x0 0x6f 0x4>;
+	};
 };
