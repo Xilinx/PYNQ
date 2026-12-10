@@ -75,6 +75,11 @@ if [ -d "$PYNQ_BOARDDIR" ] && [ "$PYNQ_BOARD" != "Unknown" ]; then
     fi
 fi
 
+if [ "$PYNQ_BOARD" = "AUP-ZU3" ] && [ -d "$BUILD_ROOT/PYNQ/boards/AUP-ZU3/base/notebooks/audio" ]; then
+    sudo mkdir -p "$target/home/xilinx/pynq_git/notebooks/base/audio"
+    sudo cp -fLr "$BUILD_ROOT/PYNQ/boards/AUP-ZU3/base/notebooks/audio/"* "$target/home/xilinx/pynq_git/notebooks/base/audio/"
+fi
+
 # 4. Deliver PYNQ python source distribution for installation
 if [ -n "$REBUILD_PYNQ_SDIST" ]; then
     echo "
