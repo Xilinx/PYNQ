@@ -19,7 +19,7 @@ def _reset_gt(xxv):
 
 
 def _sfp_loopback(xxv, dma, internal):
-    xxv.register_map.MODE_REG.ctl_local_loopback = 1 if internal else 0
+    xxv.register_map.MODE_REG.CTL_LOCAL_LOOPBACK = 1 if internal else 0
     if not internal:
         _reset_gt(xxv)
     time.sleep(2)
