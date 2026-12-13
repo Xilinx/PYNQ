@@ -3,6 +3,7 @@
 
 
 import asyncio
+from ..._event_loop import get_event_loop
 import cffi
 import functools
 import os
@@ -64,7 +65,7 @@ class DrmDriver:
         if event_loop:
             self._loop = event_loop
         else:
-            self._loop = asyncio.get_event_loop()
+            self._loop = get_event_loop()
         self._loop.add_reader(self._video_file,
                               functools.partial(DisplayPort._callback, self))
         self._pageflip_event = asyncio.Event()

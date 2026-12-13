@@ -11,7 +11,6 @@ from distutils.dir_util import copy_tree, mkpath, remove_tree
 from distutils.file_util import copy_file
 from warnings import warn
 
-import pkg_resources
 import pynq
 import pynqutils
 from setuptools.command.build_py import build_py as _build_py

@@ -3,6 +3,7 @@
 
 
 import asyncio
+from ._event_loop import get_event_loop
 import functools
 import os
 
@@ -71,12 +72,12 @@ class UioController(object):
 
         """
         self.uio = open(device, 'r+b', buffering=0)
-        asyncio.get_event_loop().add_reader(self.uio, functools.partial(
+        get_event_loop().add_reader(self.uio, functools.partial(
             UioController._uio_callback, self))
         self.wait_events = []
 
     def __del__(self):
-        asyncio.get_event_loop().remove_reader(self.uio)
+        get_event_loop().remove_reader(self.uio)
         self.uio.close()
 
     def _uio_callback(self):
