@@ -185,6 +185,8 @@ cfg['Tiles'] = 0b0101
 cfg = rf.MultiConverter_Sync(xrfdc.DAC_TILE, cfg)
 ```
 
+Loading an overlay already programs each tile's PLL from the bitstream. `DynamicPLLConfig` is **only** needed to set a PLL configuration that differs from the one configured in your PL design. When using this function while distributing PLL clocks to other tiles, reconfigure the source tile before the tiles it clocks.
+
 Some functions are Gen 3 specific. These are clearly labelled in the RFDC user guide. 
 If attempting to use one of these functions on a Gen 1 board, the user will see the error:
 metal: error:     
