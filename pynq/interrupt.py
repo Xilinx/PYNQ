@@ -186,11 +186,9 @@ class _InterruptController(object):
             uiodev = get_uio_irq(raw_irq)
             if uiodev is None:
                 raise ValueError('Could not find UIO device for interrupt pin '
-                                 'for IRQ number {}. In PYNQ, only one '
-                                 'interrupt (pl_ps_irq0[0]) has a UIO '
-                                 'device: concatenate your interrupts and '
-                                 'route them through an AXI Interrupt '
-                                 'Controller to pl_ps_irq0[0].'
+                                 'for IRQ number {}. In PYNQ, only one interrupt (pl_ps_irq0[0]) '
+                                 'has a UIO device: concatenate your interrupts and route them '
+                                 'through an AXI Interrupt Controller to pl_ps_irq0[0].'
                                  .format(raw_irq))
             dev = UioController(uiodev)
             state["uio"][raw_irq] = dev
