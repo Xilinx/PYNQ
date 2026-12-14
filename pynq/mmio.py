@@ -154,9 +154,9 @@ class MMIO:
         if offset % 4:
             raise MemoryError("Unaligned write: offset must be multiple of 4.")
 
-        if type(data) is int:
+        if isinstance(data, int):
             self.array[idx] = np.uint32(data)
-        elif type(data) is bytes:
+        elif isinstance(data, bytes):
             length = len(data)
             num_words = length >> 2
             if length % 4:
@@ -189,9 +189,9 @@ class MMIO:
         if offset % 4:
             raise MemoryError("Unaligned write: offset must be multiple of 4.")
 
-        if type(data) is int:
+        if isinstance(data, int):
             self.array[idx] = data
-        elif type(data) is bytes:
+        elif isinstance(data, bytes):
             self._hook.write(offset, data)
         else:
             raise ValueError("Data type must be int or bytes.")
