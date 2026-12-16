@@ -1,4 +1,5 @@
-#   Copyright (c) 2017, Xilinx, Inc.
+#   Copyright (c) 2017-2022, Xilinx, Inc.
+#   Copyright (C) 2022-2026 Advanced Micro Devices, Inc.
 #   SPDX-License-Identifier: BSD-3-Clause
 
 import numpy
@@ -136,6 +137,10 @@ class _SDMAChannel:
             raise RuntimeError("DMA channel not started")
         if not self.idle and not self._first_transfer:
             raise RuntimeError("DMA channel not idle")
+        if self._mmio.device.has_capability("REMOTE"):
+            from pynq.remote.buffer import check_dma_buffer
+
+            check_dma_buffer(self._mmio.device, array, start, nbytes)
         if nbytes == 0:
             nbytes = array.nbytes - start
         if nbytes > self._max_size:
@@ -354,6 +359,10 @@ class _SGDMAChannel:
 
         if not self.halted:
             raise RuntimeError("DMA channel not halted")
+        if self._mmio.device.has_capability("REMOTE"):
+            from pynq.remote.buffer import check_dma_buffer
+
+            check_dma_buffer(self._mmio.device, array, start, nbytes)
         if nbytes == 0:
             nbytes = array.nbytes - start
         if not self._dre and ((array.physical_address + start) % self._align) != 0:

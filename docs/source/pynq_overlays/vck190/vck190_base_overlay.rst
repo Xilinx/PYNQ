@@ -26,7 +26,7 @@ The base overlay on VCK190 includes the following hardware:
 User IO
 -------
 
-The four user LEDs, four DIP switches and four push buttons are each controlled
+The four user LEDs, four DIP switches and two push buttons are each controlled
 by an AXI GPIO controller, and are available as the ``leds``, ``switches`` and
 ``buttons`` attributes of the overlay.
 

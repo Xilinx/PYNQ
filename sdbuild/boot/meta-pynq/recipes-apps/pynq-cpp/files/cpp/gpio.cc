@@ -3,39 +3,39 @@
 #define DEBUG
 
 GPIO::GPIO(uint32_t gpio_index, std::string direction)
+    : gpio_index(gpio_index), direction(direction),
+      gpio_base_path("/sys/class/gpio/gpio" + std::to_string(gpio_index) + "/")
 {
-    if (direction != "in" && direction != "out") {
-        std::cerr << "Direction must be 'in' or 'out'" << std::endl;
+    if (direction != "in" && direction != "out")
+        throw std::runtime_error("Direction must be 'in' or 'out'.");
+
+    if (is_exported()) {
+        std::ifstream direction_file(gpio_base_path + "direction");
+        std::string current;
+        if (!(direction_file >> current) || current != direction)
+            throw std::runtime_error("GPIO is already exported without the requested direction.");
         return;
     }
 
-    this->gpio_index = gpio_index;
-    this->direction = direction;
-    this->gpio_base_path = "/sys/class/gpio/gpio" + std::to_string(gpio_index) + "/";
+    std::ofstream export_file("/sys/class/gpio/export");
+    export_file << gpio_index;
+    export_file.close();
+    if (!export_file)
+        throw std::runtime_error("Cannot export GPIO.");
+    exported_here_ = true;
 
-    // Export GPIO if not already exported
-    if (!std::filesystem::exists(this->gpio_base_path)) {
-        std::ofstream export_file("/sys/class/gpio/export");
-        if (!export_file.is_open()) {
-            std::cerr << "Failed to open export file" << std::endl;
-            return;
-        }
-        export_file << gpio_index;
-        export_file.close();
-    }
-
-    // Set the direction
-    std::ofstream direction_file(this->gpio_base_path + "direction");
-    if (!direction_file.is_open()) {
-        std::cerr << "Failed to open direction file" << std::endl;
-        return;
-    }
-    direction_file << this->direction;
+    std::ofstream direction_file(gpio_base_path + "direction");
+    direction_file << direction;
     direction_file.close();
+    if (!direction_file) {
+        unexport_owned();
+        throw std::runtime_error("Cannot set GPIO direction.");
+    }
 }
 
 GPIO::~GPIO()
 {
+    unexport_owned();
 }
 
 uint32_t GPIO::read()
@@ -98,6 +98,20 @@ void GPIO::unexport()
         unexport_file << this->gpio_index;
         unexport_file.close();
     }
+}
+
+bool GPIO::unexport_owned()
+{
+    if (!exported_here_)
+        return true;
+    std::ofstream unexport_file("/sys/class/gpio/unexport");
+    unexport_file << gpio_index;
+    unexport_file.close();
+    std::error_code error;
+    if (!unexport_file && (std::filesystem::exists(gpio_base_path, error) || error))
+        return false;
+    exported_here_ = false;
+    return true;
 }
 
 bool GPIO::is_exported()

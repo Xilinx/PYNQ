@@ -1,4 +1,5 @@
 #   Copyright (c) 2022, Xilinx, Inc.
+#   Copyright (C) 2022-2026 Advanced Micro Devices, Inc.
 #   SPDX-License-Identifier: BSD-3-Clause
 
 """The following implementation is based on how `jupyter_core` handles the
@@ -10,6 +11,7 @@ https://github.com/jupyter/jupyter_core
 import argparse
 import os
 import shutil
+import subprocess
 import sys
 
 
@@ -114,6 +116,8 @@ def main():
         sys.exit("subcommand is required")
     cmd = _get_subcommand_abspath(subcommand)
     try:
+        if os.name == "nt":
+            return subprocess.run([cmd, *sys.argv[2:]], check=False).returncode
         os.execvp(cmd, sys.argv[1:])
     except OSError as e:
         sys.exit("Error executing PYNQ command {}: {}".format(subcommand, e))

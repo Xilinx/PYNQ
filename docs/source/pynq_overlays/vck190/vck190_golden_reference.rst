@@ -27,7 +27,7 @@ The VCK190 golden reference design includes the following:
     * DDR4, LPDDR0 and LPDDR1 memory controllers
     * NoC configuration connecting the CIPS and PL to memory
     * AXI debug hub
-    
+
 The NoC is configured such that the PS has read/write access to both the DDR and LPDDR0. All memory
 controllers are accessible by the PL. The LPDDR1 controller is used exclusively for PL memory storage.
 The NoC configuration exposes 4 AXI ports to the custom PL design. However, users can route more traffic
@@ -59,7 +59,6 @@ Using Vivado 2025.2, the golden reference design can be rebuilt using the TCL co
 
    cd <PYNQ repository>/boards/VCK190/golden
    make
-   
 
 Building Overlays
 -----------------

@@ -38,7 +38,7 @@ analogous to software libraries created by expert developers which are then used
 by many other software developers working at the application level.
 
 .. warning::
-    PYNQ cannot currenntly be used program Versal overlays with custom AI Engine designs.
+    PYNQ cannot currently be used to program Versal overlays with custom AI Engine designs.
 
 .. toctree::
     :maxdepth: 1

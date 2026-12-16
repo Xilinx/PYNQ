@@ -12,9 +12,8 @@ if [[ "${ARCH}" != "aarch64" ]]; then
     exit 1
 fi
 
-# Pin XRT to the same tag as the zocl kernel module recipe in
-# sdbuild/boot/meta-pynq/recipes-xrt/zocl/zocl_git.bb. Userspace and
-# kernel-side ABIs need to match.
+# Keep XRT compatible with the ZOCL kernel module supplied by EDF.
+# Userspace and kernel-side ABIs need to match.
 XRT_TAG="202520.2.20.197"
 AIE_RT_REV="bbfd450f191bed02e0f380f536770d375f1fdcea"
 
