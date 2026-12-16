@@ -3,35 +3,26 @@
 Setting Environment Variables
 =============================
 
-PYNQ.remote uses two environment variables on the host.
-
-``PYNQ_REMOTE``
-   Set to ``1`` when installing the ``pynq`` package. This selects the
-   remote client install path and skips native board binaries and overlays.
+PYNQ.remote uses an environment variable on the host to identify target boards.
 
 ``PYNQ_REMOTE_DEVICES``
    Set before ``import pynq`` to identify target boards. The value is a
    comma-separated list of IP addresses. When multiple addresses are listed,
    each becomes a separate ``RemoteDevice`` instance.
 
-Installing PYNQ for PYNQ.remote
--------------------------------
+Installing PYNQ.remote
+----------------------
+
+Installing the ``pynq`` package on the host automatically installs remote client
+dependencies and skips native board binaries and overlays.
 
 The commands below use the ``uv`` environment manager tool to install PYNQ, as described
-in :ref:`quickstart`. However, ``pip install`` may also be used.
+in :ref:`quickstart`. ``uv`` is just one option, and other package managers may also be used.
 
-**Linux/macOS:**
+**Linux/macOS and Windows (PowerShell):**
 
 .. code-block:: bash
-    
-    export PYNQ_REMOTE=1
-    uv add "pynq @ git+https://github.com/Xilinx/PYNQ.git"
 
-**Windows (PowerShell):**
-
-.. code-block:: powershell
-
-   $env:PYNQ_REMOTE = "1"
    uv add "pynq @ git+https://github.com/Xilinx/PYNQ.git"
 
 Setting ``PYNQ_REMOTE_DEVICES`` at runtime

@@ -19,10 +19,13 @@ Prerequisites
 Step 1: Install uv
 ------------------
 
-We use the ``uv`` tool to manage Python versions, projects, and packages in an
+We suggest the ``uv`` tool to manage Python versions, projects, and packages in an
 isolated environment. This stops project-specific dependencies from clashing
 with your system. Dependencies for your project are recorded in a
 ``pyproject.toml`` file.
+
+``uv`` is just one option, and other environment and package managers can be
+used instead.
 
 The ``uv`` tool can be installed using the following command:
 
@@ -57,23 +60,10 @@ project:
 Step 3: Install PYNQ and Dependencies
 -------------------------------------
 
-Before you install any dependencies into the ``uv`` environment, PYNQ's
-installer needs to be instructed to build in *remote mode*. To do this, set the
-``PYNQ_REMOTE`` environment variable before installing PYNQ.
+Installing the ``pynq`` package on the host automatically installs remote client
+dependencies and skips native board binaries.
 
-**Linux/macOS:**
-
-.. code-block:: bash
-
-   export PYNQ_REMOTE=1
-
-**Windows (PowerShell):**
-
-.. code-block:: powershell
-
-   $env:PYNQ_REMOTE = "1"
-
-PYNQ can then be installed, **followed by** any other dependencies required
+PYNQ can be installed, **followed by** any other dependencies required
 for your project. The first command below installs the most recent version of
 PYNQ from GitHub. ``uv add`` installs packages into the project environment and
 records each of them in the ``pyproject.toml``.
@@ -88,31 +78,33 @@ records each of them in the ``pyproject.toml``.
 Step 4: Install PYNQ-HelloWorld
 -------------------------------
 
-Before installing the PYNQ-HelloWorld overlay, set the ``BOARD`` environment
-variable so that PYNQ-Utils knows which board you are targeting.
-
-**Linux/macOS:**
-
-.. code-block:: bash
-
-   export BOARD=ZCU104
-
-**Windows (PowerShell):**
-
-.. code-block:: powershell
-
-   $env:BOARD = "ZCU104"
-
-PYNQ-HelloWorld is then ready to be installed:
+Install the overlay and its notebooks:
 
 **Linux/macOS and Windows (PowerShell):**
 
 .. code-block:: bash
 
-   uv pip install --no-build-isolation pynq-helloworld
-   uv run pynq get-notebooks pynq-helloworld -d ZCU104
+   uv run pynq install pynq-helloworld --board ZCU104
 
-Step 5: Running JupyterLab
+The notebooks are installed in ``pynq-notebooks/ZCU104/pynq-helloworld``.
+
+Step 5: Prepare and Boot the Target Device
+------------------------------------------
+
+* Create a PYNQ.remote image using the instructions in :doc:`image_build`.
+* Flash the image to your SD card (see :doc:`../appendix/sdcard`).
+* Insert the SD card and power on the device.
+
+Remote images configure both a static address of ``192.168.2.99`` and DHCP.
+If your host is on the ``192.168.2.0/24`` network, continue to Step 6 and use
+that address in ``PYNQ_REMOTE_DEVICES``.
+
+If the board is on a different network, use the DHCP address from your router's
+client list. See :doc:`troubleshooting` if you need to use a USB serial console.
+The first time you connect over serial, log in as ``amd-edf`` and set a password
+when prompted.
+
+Step 6: Running JupyterLab
 --------------------------
 
 Before running any overlays, the IP address assigned to your board must be stored in an
@@ -135,5 +127,21 @@ you to interact with the board using PYNQ.remote.
    $env:PYNQ_REMOTE_DEVICES = "192.168.2.99"
    uv run jupyter-lab
 
-Navigate to the ``pynq-notebooks/pynq-helloworld`` directory and explore the
+Navigate to the ``pynq-notebooks/ZCU104/pynq-helloworld`` directory and explore the
 ``resizer_pl.ipynb`` notebook.
+
+Installing Overlays for Several Boards
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Run ``pynq install`` for each board type. For example:
+
+.. code-block:: bash
+
+   uv run pynq install <overlay-package> --board RFSoC4x2
+   uv run pynq install <overlay-package> --board ZCU208
+
+Use a package that supports both boards. Each board gets its own notebooks
+folder under ``pynq-notebooks/<BOARD>/``.
+
+See :ref:`pynq-cli` for install options and :ref:`remote_device` for using
+several remote boards in one Python session.

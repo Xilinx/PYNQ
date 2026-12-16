@@ -1,40 +1,48 @@
 import os
+from copy import deepcopy
+import json
+import posixpath
 from pathlib import Path
 import pickle
+import re
 import datetime
 import warnings
+import uuid
+import weakref
 import numpy as np
 
 import pynq._3rdparty.tinynumpy as tnp
-from pynqmetadata.views.runtime import RuntimeMetadataParser
-from pynqmetadata.frontends import Metadata
+from pynq.devicetree import SYSTEM_DEVICE_TREE_PATH, DeviceTreeSegment
+from pynq.remote.buffer import RemoteBuffer
+from .arch import VersalArch, ZynqArch, ZynqUltrascaleArch, _arch_class
 from .device import Device
 from .embedded_device import (
-    _unify_dictionaries, DEFAULT_XCLBIN, CacheMetadataError,
-    BitstreamHandler, bit2bin,
-    ZU_FPD_SLCR_REG, ZU_FPD_SLCR_VALUE, ZU_AXIFM_REG, ZU_AXIFM_VALUE, 
+    DEFAULT_XCLBIN,
+    BitstreamHandler, XclbinHandler, bit2bin, _ip_to_topology,
 )
 from .global_state import (
     GlobalState,
     save_global_state, load_global_state,
-    global_state_file_exists, clear_global_state,
+    global_state_file_exists, check_global_state, clear_global_state,
+    _get_metadata_path,
     bitstream_hash
 )
 from pynq.remote import (
     remote_device_pb2_grpc, remote_device_pb2,
     mmio_pb2_grpc, mmio_pb2,
-    buffer_pb2_grpc, buffer_pb2,
+    buffer_pb2_grpc,
     gpio_pb2_grpc, gpio_pb2,
 )
 
 import grpc
-
-from pynq.ps import _is_versal
+from pynq.remote.interrupt import RemoteInterrupt
 
 PYNQ_PORT = 7967
 BS_FPGA_MAN = "/sys/class/fpga_manager/fpga0/firmware"
 BS_FPGA_MAN_FLAGS = "/sys/class/fpga_manager/fpga0/flags"
 FIRMWARE = "/lib/firmware/"
+BOOT_ID = "/proc/sys/kernel/random/boot_id"
+PL_MARKER = "/tmp/pynq_pl_state"
 
 class GrpcChannel:
     """gRPC Channel wrapper for remote device communication
@@ -63,67 +71,19 @@ class RemoteBitstreamHandler(BitstreamHandler):
     """Remote bitstream handler for processing bitstreams on remote devices
     
     Extends BitstreamHandler to handle bitstream parsing and metadata extraction
-    for remote PYNQ devices. Uses default XCLBIN data for remote operations.
+    for remote PYNQ devices. Synthetic XCLBIN metadata is generated on the board.
     """
     
-    def __init__(self, filepath):
-        super().__init__(filepath)
+    def __init__(self, filepath, device_tag="", device=None):
+        super().__init__(filepath, device_tag)
+        self.device = device
 
-    def get_parser(self, partial:bool=False):
-        """Returns a parser object for the remote bitstream
+    def is_xsa(self):
+        return self._filepath.suffix == ".xsa"
 
-        The returned object contains all of the data that
-        was processed from both the HWH and Xclbin metadata
-        attached to the object. For remote devices, uses
-        default XCLBIN data instead of creating synthetic data.
+    def _create_xclbin(self, parser, partial=False):
+        return self.device._generate_xclbin(parser, partial)
 
-        Parameters
-        ----------
-        partial : bool, optional
-            Whether this is a partial reconfiguration bitstream.
-            Default is False.
-
-        Returns
-        -------
-        parser : object or None
-            Parser object containing metadata, or None if parsing fails
-        """
-        from .hwh_parser import HWH
-        from .xclbin_parser import XclBin
-
-        hwh_data = self.get_hwh_data()
-        xclbin_data = DEFAULT_XCLBIN
-        is_xsa = self.is_xsa()
-        self._xsa_bitstream_file = None
-        if hwh_data is not None and not is_xsa:
-
-            if partial:
-                parser = HWH(hwh_data=hwh_data)
-            else:
-                try:
-                    parser = self._get_cache() 
-                except CacheMetadataError:
-                    parser = RuntimeMetadataParser(Metadata(input=self._filepath.with_suffix(".hwh")))
-                except:
-                    raise RuntimeError(f"Unable to parse metadata")
-
-            xclbin_parser = XclBin(xclbin_data=xclbin_data)
-            _unify_dictionaries(parser, xclbin_parser)
-
-            if not partial:
-                parser.refresh_hierarchy_dict()
-        elif is_xsa:
-            parser = RuntimeMetadataParser(Metadata(input=self._filepath))
-            xclbin_parser = XclBin(xclbin_data=xclbin_data)
-            _unify_dictionaries(parser, xclbin_parser)
-            parser.refresh_hierarchy_dict()
-            self._xsa_bitstream_file = parser.xsa._primaryProgrammableImagePath()
-        else:
-            return None
-        parser.bin_data = self.get_bin_data()
-        parser.xclbin_data = xclbin_data
-        parser.dtbo_data = self.get_dtbo_data()
-        return parser
 
 class RemoteBitfileHandler(RemoteBitstreamHandler):
     def get_bin_data(self):
@@ -137,6 +97,13 @@ class RemoteBinfileHandler(RemoteBitstreamHandler):
 class RemotePdifileHandler(RemoteBinfileHandler):
     pass
 
+class RemoteXclbinHandler(RemoteBitstreamHandler, XclbinHandler):
+    def __init__(self, filepath, device_tag="", device=None):
+        XclbinHandler.__init__(self, filepath)
+        self._device_tag = device_tag
+        self.device = device
+
+
 class RemoteXsafileHandler(RemoteBitstreamHandler):
     def get_bin_data(self):
         if self._xsa_bitstream_file is None:
@@ -149,14 +116,35 @@ _bitstream_handlers = {
     ".bin": RemoteBinfileHandler,
     ".xsa": RemoteXsafileHandler,
     ".pdi": RemotePdifileHandler,
+    ".xclbin": RemoteXclbinHandler,
 }
 
 
-def _get_bitstream_handler(bitfile_name):
+def _get_bitstream_handler(bitfile_name, device_tag="", device=None):
     filetype = Path(bitfile_name).suffix
     if filetype not in _bitstream_handlers:
         raise RuntimeError("Unknown file format")
-    return _bitstream_handlers[filetype](bitfile_name)
+    return _bitstream_handlers[filetype](bitfile_name, device_tag, device)
+
+
+class _RegisterUpdates:
+    def __init__(self, device):
+        self.device = device
+        self.values = {}
+        self.updates = {}
+
+    def has_capability(self, capability):
+        return capability == "REGISTER_RW"
+
+    def read_registers(self, address, length):
+        if address not in self.values:
+            self.values[address] = self.device.mmap(address, length).read()
+        return self.values[address].to_bytes(length, "little")
+
+    def write_registers(self, address, data):
+        self.values[address] = int.from_bytes(data, "little")
+        self.updates[address] = self.values[address]
+
 
 class RemoteDevice(Device):
     """Device class for interacting with remote PYNQ devices via gRPC
@@ -165,12 +153,16 @@ class RemoteDevice(Device):
     It provides bitstream downloading, memory allocation, MMIO operations,
     and other PYNQ functionality through gRPC remote procedure calls.
 
-    The device supports multiple bitstream formats (.bit, .pdi, .bin, .xsa) and
-    handles metadata parsing, caching, and AXI port width configuration
-    remotely.
+    The device supports .bit, .bin, .xsa, .pdi and .xclbin files. Metadata parsing and
+    caching run on the host; AXI port widths are configured on the board.
+
+    Constructing `RemoteDevice` returns the subclass for the board's
+    architecture. Subclasses should inherit the matching class from
+    `pynq.pl_server.arch`.
     """
 
     _probe_priority_ = 100
+    _last_overlay_device = None
     
     @classmethod
     def _probe_(cls):
@@ -185,8 +177,10 @@ class RemoteDevice(Device):
 
     def __init__(self, index=0, ip_addr=None, port=PYNQ_PORT, tag="remote{}"):
         super().__init__(tag.format(index))
+        self.devicetree_dict = {}
         self.ip_addr = ip_addr
         self.port = port
+        self._state_tag = re.sub(r"[^\w.-]", "_", f"{ip_addr}_{port}")
         self.client = GrpcChannel(self.ip_addr, self.port)
         self._stub = {
             'device': remote_device_pb2_grpc.RemoteDeviceStub(self.client.channel),
@@ -201,6 +195,41 @@ class RemoteDevice(Device):
         self.capabilities = {
             "REMOTE": True,
         }
+        arch = _arch_class(self)
+        if type(self) is RemoteDevice:
+            self.__class__ = {
+                ZynqArch: RemoteZynqDevice,
+                ZynqUltrascaleArch: RemoteZynqUltrascaleDevice,
+                VersalArch: RemoteVersalDevice,
+            }.get(arch, RemoteDevice)
+        elif arch is not None and not isinstance(self, arch):
+            warnings.warn(
+                f"{type(self).__name__} does not inherit {arch.__name__}, "
+                f"the architecture of {self.ip_addr}"
+            )
+
+    @property
+    def _gpio_class(self):
+        return RemoteGPIO
+
+    @property
+    def _interrupt_class(self):
+        return RemoteInterrupt
+
+    @property
+    def dict_views(self):
+        metadata = super().dict_views
+        if metadata is not None:
+            self._interrupt_generation = getattr(metadata, "_interrupt_generation", "")
+        return metadata
+
+    def clear_devicetree(self):
+        self._stub["device"].set_device_tree(
+            remote_device_pb2.DeviceTreeRequest(clear=True))
+        self.devicetree_dict.clear()
+
+    def remove_device_tree(self, abs_dtbo):
+        super().remove_device_tree(Path(abs_dtbo).as_posix())
 
     def get_board_name(self):
         board_name_path = "/proc/device-tree/chosen/pynq_board"
@@ -232,7 +261,7 @@ class RemoteDevice(Device):
                 return "aarch64"
             return "armv7l"
         else:
-            raise RuntimeError(f"Unable to obtain architecture information for {self.addr}")  
+            raise RuntimeError(f"Unable to obtain architecture information for {self.ip_addr}")
 
     def exists_file(self, file_path):
         """Check if a file/directory exists on the remote device
@@ -299,78 +328,102 @@ class RemoteDevice(Device):
                 remote_device_pb2.WriteFileRequest(
                     file_path=file_path,
                     data=chunk,
+                    defer_interrupts=(file_path == BS_FPGA_MAN),
                 )
             )
         response = self._stub['device'].writefile(iter(requests))
         return response 
 
+    def make_dir(self, dir_path):
+        """Create a directory, and any missing parents, on the remote device
+
+        Parameters
+        ----------
+        dir_path : str
+            The path to the directory on the remote device
+        """
+        try:
+            self._stub['device'].makedir(
+                remote_device_pb2.MakeDirRequest(dir_path=dir_path)
+            )
+        except grpc.RpcError as e:
+            if e.code() == grpc.StatusCode.UNIMPLEMENTED:
+                raise RuntimeError(
+                    f"The PYNQ remote server on {self.ip_addr} cannot create "
+                    "directories; update the remote image"
+                ) from e
+            raise
+
+    def remove_dir(self, dir_path):
+        """Remove a directory from the remote device
+
+        Parameters
+        ----------
+        dir_path : str
+            The path to the directory on the remote device
+        """
+        self._stub['device'].removedir(
+            remote_device_pb2.RemoveDirRequest(dir_path=dir_path)
+        )
+
+    def _devicetree_segment(self, abs_dtbo):
+        return RemoteDeviceTreeSegment(Path(abs_dtbo).as_posix(), self)
+
+    def set_bitfile_name(self, bitfile_name: str) -> None:
+        self.check_state()
+        super().set_bitfile_name(bitfile_name)
+        RemoteDevice._last_overlay_device = self
+
     def get_bitfile_metadata(self, bitfile_name:str, partial:bool=False):
-        parser = _get_bitstream_handler(bitfile_name).get_parser(partial=partial)
+        if not partial:
+            self.check_state()
+            try:
+                generation = self._stub['device'].interrupt_state(
+                    remote_device_pb2.InterruptStateRequest(), timeout=5).generation
+            except grpc.RpcError as error:
+                if error.code() == grpc.StatusCode.UNIMPLEMENTED:
+                    generation = None
+                elif error.code() == grpc.StatusCode.FAILED_PRECONDITION:
+                    generation = ""
+                else:
+                    raise
+        parser = _get_bitstream_handler(bitfile_name, self._state_tag, self).get_parser(partial=partial)
         if parser is None:
             raise RuntimeError("Unable to find metadata for bitstream")
+        if not partial:
+            self._interrupt_generation = generation
         return parser
-
-    def set_axi_port_width(self, parser):
-        """Set the AXI port width on the remote device
-
-        This method configures AXI port widths to resolve discrepancies between 
-        PS configurations during boot and those required by the bitstream. 
-        It is usually required for full bitstream reconfiguration.
-
-        For remote execution, register operations are performed via gRPC calls.
-
-        Check https://www.xilinx.com/support/answers/66295.html for more
-        information on the meaning of register values.
-
-        Currently only Zynq UltraScale+ devices support data width changes.
-        """
-        from pynq.registers import Register
-        if not hasattr(parser, "ps_name"):
-            # Setting port widths not supported for xclbin-only designs
-            return
-        parameter_dict = parser.ip_dict[parser.ps_name]["parameters"]
-        if parser.family_ps == "zynq_ultra_ps_e":
-            for para in ZU_FPD_SLCR_REG:
-                if para in parameter_dict:
-                    width = parameter_dict[para]
-                    for reg_name in ZU_FPD_SLCR_REG[para]:
-                        addr = ZU_FPD_SLCR_REG[para][reg_name]["addr"]
-                        f = ZU_FPD_SLCR_REG[para][reg_name]["field"]
-                        Register(addr)[f[0] : f[1]] = ZU_FPD_SLCR_VALUE[width]
-
-            for para in ZU_AXIFM_REG:
-                if para in parameter_dict:
-                    width = parameter_dict[para]
-                    for reg_name in ZU_AXIFM_REG[para]:
-                        addr = ZU_AXIFM_REG[para][reg_name]["addr"]
-                        f = ZU_AXIFM_REG[para][reg_name]["field"]
-                        Register(addr)[f[0] : f[1]] = ZU_AXIFM_VALUE[width]
 
     def gen_cache(self, bitstream, parser=None):
         """ Generates the cache of the metadata even if no download occurred """
-        if not hasattr(parser, "_from_cache"):
-            t = datetime.datetime.now()
-            ts = "{}/{}/{} {}:{}:{} +{}".format(
-                t.year, t.month, t.day, t.hour, t.minute, t.second, t.microsecond
-            )
-            
-            if os.path.exists(bitstream.bitfile_name):
-                gs=GlobalState(bitfile_name=str(bitstream.bitfile_name),
-                                 bitfile_hash=bitstream_hash(bitstream.bitfile_name),
-                                 timestamp=ts,
-                                 active_name=self.name,
-                                 psddr=parser.mem_dict.get("PSDDR", {}))
-                ip=parser.ip_dict
-                for sd_name, details in ip.items():
-                    if details["type"] in ["xilinx.com:ip:pr_axi_shutdown_manager:1.0",
-                                           "xilinx.com:ip:dfx_axi_shutdown_manager:1.0",]:
-                        gs.add(name=sd_name, addr=details["phys_addr"])
-                save_global_state(gs)
+        t = datetime.datetime.now()
+        ts = "{}/{}/{} {}:{}:{} +{}".format(
+            t.year, t.month, t.day, t.hour, t.minute, t.second, t.microsecond
+        )
+        if os.path.exists(bitstream.bitfile_name):
+            gs=GlobalState(bitfile_name=str(bitstream.bitfile_name),
+                             bitfile_hash=bitstream_hash(bitstream.bitfile_name),
+                             timestamp=ts,
+                             active_name=self.name,
+                             psddr=parser.mem_dict.get("PSDDR", {}),
+                             boot_id=self._boot_id())
+            ip=parser.ip_dict
+            for sd_name, details in ip.items():
+                if details["type"] in ["xilinx.com:ip:pr_axi_shutdown_manager:1.0",
+                                       "xilinx.com:ip:dfx_axi_shutdown_manager:1.0",]:
+                    gs.add(name=sd_name, addr=details["phys_addr"])
+            save_global_state(gs, self._state_tag)
 
-            if hasattr(parser, "systemgraph"):
-                if not parser.systemgraph is None:
-                    STATE_DIR = os.path.dirname(__file__)
-                    pickle.dump(parser, open(f"{STATE_DIR}/_current_metadata.pkl", "wb"))
+        self._cache_metadata(parser)
+
+    def _cache_metadata(self, parser):
+        path = _get_metadata_path(self._state_tag)
+        if getattr(parser, "systemgraph", None) is not None:
+            parser._interrupt_generation = getattr(self, "_interrupt_generation", "")
+            with path.open("wb") as stream:
+                pickle.dump(parser, stream)
+        else:
+            path.unlink(missing_ok=True)
 
     def mmap(self, address, length):
         """Create memory mapped I/O object for remote device
@@ -389,6 +442,10 @@ class RemoteDevice(Device):
         """
         return RemoteMMIO(self._stub['mmio'], address, length)
 
+    @property
+    def default_memory(self):
+        return self.get_memory(None)
+
     def get_memory(self, description):
         """Create a memory object for a memory in the overlay
 
@@ -403,6 +460,74 @@ class RemoteDevice(Device):
             Memory object for allocating buffers on the remote device
         """
         return RemoteMemory(self, description)
+
+    def _prepare_download(self, bitstream):
+        session = self.__dict__.pop("_remote_interrupt_session", None)
+        if session is not None:
+            session.close()
+
+    def _load_xclbin(self, data, firmware=b"", **attributes):
+        def requests():
+            yield remote_device_pb2.XclbinRequest(**attributes)
+            chunk_size = 2 * 1024 * 1024
+            for offset in range(0, len(data), chunk_size):
+                yield remote_device_pb2.XclbinRequest(data=data[offset:offset + chunk_size])
+            for offset in range(0, len(firmware), chunk_size):
+                yield remote_device_pb2.XclbinRequest(
+                    firmware_data=firmware[offset:offset + chunk_size])
+
+        try:
+            return self._stub["device"].load_xclbin(requests())
+        except grpc.RpcError as error:
+            if error.code() == grpc.StatusCode.UNIMPLEMENTED:
+                raise RuntimeError("Update the remote image for XCLBIN support") from error
+            raise
+
+    def _generate_xclbin(self, parser, partial=False):
+        if partial:
+            self._validate_partial_memory(parser)
+            return self._active_xclbin_data
+        memories = {name: deepcopy(memory) for name, memory in parser.mem_dict.items()
+                    if "phys_addr" in memory and name != "PSDDR"}
+        topology = _ip_to_topology(memories)
+        regions = re.findall(rb"^[ \t]*([0-9a-fA-F]+)-([0-9a-fA-F]+) : System RAM$",
+                             self.read_file("/proc/iomem"), re.MULTILINE)
+        regions = [(int(start, 16), int(end, 16)) for start, end in regions]
+        if not regions or not any(end for _, end in regions):
+            raise RuntimeError("Cannot determine the remote board's physical PS memory range")
+        start = min(start for start, _ in regions)
+        end = max(end for _, end in regions) + 1
+        psddr = topology["mem_topology"]["m_mem_data"][0]
+        psddr["m_base_address"] = start
+        psddr["m_sizeKB"] = (end - start) // 1024
+        return self._load_xclbin(
+            DEFAULT_XCLBIN, prepare_only=True, topology=json.dumps(topology)).data
+
+    def _validate_partial_memory(self, parser):
+        if not hasattr(self, "_active_xclbin_data"):
+            raise RuntimeError("Load the full overlay before a partial overlay")
+        if getattr(parser, "xclbin_data", None) is not None:
+            from .xclbin_parser import parse_xclbin_header
+            from pynq._3rdparty.xclbin import AXLF_SECTION_KIND
+            candidate, _ = parse_xclbin_header(parser.xclbin_data)
+            active, _ = parse_xclbin_header(self._active_xclbin_data)
+            for kind in (AXLF_SECTION_KIND.MEM_TOPOLOGY, AXLF_SECTION_KIND.GROUP_TOPOLOGY):
+                if bytes(candidate.get(kind, b"")) != bytes(active.get(kind, b"")):
+                    raise RuntimeError("Partial overlays cannot change the memory topology")
+        memories = {(m.get("phys_addr", m.get("base_address")),
+                     m.get("addr_range", m.get("size"))) for m in self.mem_dict.values()}
+        for memory in parser.mem_dict.values():
+            region = (memory.get("phys_addr", memory.get("base_address")),
+                      memory.get("addr_range", memory.get("size")))
+            if not memory.get("dfx") and region not in memories:
+                raise RuntimeError("Partial overlays cannot change the memory topology")
+
+    def _axi_register_updates(self, parser):
+        pending = _RegisterUpdates(self)
+        if isinstance(self, ZynqUltrascaleArch):
+            ZynqUltrascaleArch.set_axi_port_width(pending, parser)
+        return [remote_device_pb2.RegisterUpdate(address=address, value=value)
+                for address, value in pending.updates.items()]
 
     def download(self, bitstream, parser=None):
         """Download bitstream to the remote FPGA device
@@ -423,52 +548,98 @@ class RemoteDevice(Device):
         if parser is None:
             from .xclbin_parser import XclBin
             parser = XclBin(xclbin_data=DEFAULT_XCLBIN)
-            
-        if not bitstream.binfile_name:
-            bitstream.binfile_name = Path(bitstream.bitfile_name).stem + ".bin"
-            
-        if not bitstream.partial:
-            self.shutdown()
-            self.gen_cache(bitstream, parser)
-            flag = "0"
-        else:
-            flag = "1"
-
-        response = self._stub['device'].set_bitstream_attrs(
-            remote_device_pb2.SetBitstreamAttrsRequest(
-                binfile_name=bitstream.binfile_name,
-                partial=bitstream.partial,
+        if bitstream.partial:
+            self._validate_partial_memory(parser)
+        data = self._active_xclbin_data if bitstream.partial else parser.xclbin_data
+        self._load_xclbin(data, prepare_only=True)
+        firmware = getattr(parser, "bin_data", None)
+        if firmware is None:
+            firmware = _get_bitstream_handler(bitstream.bitfile_name).get_bin_data()
+        if not firmware:
+            raise RuntimeError("The overlay has no supported programming image")
+        self.check_state()
+        shutdown = []
+        if global_state_file_exists(self._state_tag):
+            state = load_global_state(self._state_tag)
+            shutdown = [ip.base_addr for ip in state.shutdown_ips.values()]
+        expected_marker = self._remote_state[1] or ""
+        marker = uuid.uuid4().hex
+        try:
+            result = self._load_xclbin(
+                data, firmware=firmware,
+                firmware_name=Path(bitstream.bitfile_name).stem + ".bin",
+                partial=bitstream.partial, expected_marker=expected_marker,
+                marker=marker, shutdown_addresses=shutdown,
+                registers=self._axi_register_updates(parser),
             )
-        )
-        if not response:
-            warnings.warn("Remote device failed to set bitstream attributes")
-
-        response = self.exists_file(FIRMWARE + bitstream.binfile_name)
-        if not response.exists:
-            self.write_file(FIRMWARE + bitstream.binfile_name, parser.bin_data)
-                
-        self.write_file(BS_FPGA_MAN_FLAGS, flag.encode())
-        self.write_file(BS_FPGA_MAN, bitstream.binfile_name.encode())
-
-        self.set_axi_port_width(parser)
+            if not result.loaded:
+                raise RuntimeError("Remote XCLBIN loading did not complete")
+        except BaseException:
+            clear_global_state(self._state_tag)
+            self.__dict__.pop("_active_xclbin_data", None)
+            self.timestamp = ""
+            self.bitfile_name = ""
+            raise
+        self._interrupt_generation = result.interrupt_generation or None
+        if not bitstream.partial:
+            self._active_xclbin_data = data
+            self.gen_cache(bitstream, parser)
+            state = load_global_state(self._state_tag)
+            state.timestamp = marker
+            save_global_state(state, self._state_tag)
+            self._remote_state = (self._boot_id(), marker)
+        self._cache_metadata(parser)
         super().post_download(bitstream, parser, self.name)
-    
-    def initial_global_state_file_boot_check(self):
-        """Check and clear global state based on FPGA manager status
-        
-        Reads the FPGA manager state and flags from the remote device to
-        determine if global state should be cleared. Currently clears
-        global state by default for remote devices.
+        if not bitstream.partial:
+            self.parser = parser
+            self.systemgraph = getattr(parser, "systemgraph", None)
+
+    def _boot_id(self):
+        return self.read_file(BOOT_ID).decode("utf-8").strip()
+
+    def _pl_marker(self):
+        if self.exists_file(PL_MARKER).exists:
+            return self.read_file(PL_MARKER).decode("utf-8")
+        return None
+
+    def _service_id(self):
+        process, _, fields = self.read_file("/proc/self/stat").decode().rpartition(")")
+        # Linux stat field 22 is the start time; fields here begin at field 3.
+        return process.partition("(")[0].strip(), fields.split()[19]
+
+    def check_state(self):
+        """Invalidate state unless it still describes the remote PL.
+
+        FPGA Manager state does not identify the loaded design. Use the kernel
+        boot ID to detect reboots and the PYNQ marker to detect full downloads.
+        The service PID and start time identify restarted MMIO registries.
         """
-        pl_state_file:str = "/sys/class/fpga_manager/fpga0/state"
-        pl_flags_file:str = "/sys/class/fpga_manager/fpga0/flags"
-        state = self.read_file(pl_state_file, output_as_string=True).decode('utf-8').strip()
-        flags = self.read_file(pl_flags_file, output_as_string=True).decode('utf-8').strip()
-        # if (state[0:7] == "unknown") or flags[0:3] == "100":
-        #     clear_global_state()
-        # seeing issue where pynq.remote image state is always "operating"
-        # clearing global state by default for now
-        clear_global_state()
+        state = (self._boot_id(), self._pl_marker())
+        service = self._service_id()
+        service_changed = getattr(self, "_remote_service", service) != service
+        previous = check_global_state(
+            state, self._state_tag, previous=getattr(self, "_remote_state", None)
+        )
+        if service_changed or (previous is not None and previous != state):
+            session = self.__dict__.pop("_remote_interrupt_session", None)
+            if session is not None:
+                session.close()
+            if service_changed or previous[0] != state[0]:
+                from pynq.ps import Clocks
+                if Clocks.device is self and hasattr(Clocks, '_real_instance'):
+                    del Clocks._real_instance
+                self.__dict__.pop("_gpio_map", None)
+            self.__dict__.pop("_dict_view_cache", None)
+            self.__dict__.pop("_interrupt_state", None)
+            self.__dict__.pop("_interrupt_generation", None)
+            self.timestamp = ""
+            self.bitfile_name = ""
+            self.__dict__.pop("_active_xclbin_data", None)
+            self.parser = None
+            self.systemgraph = None
+            self.clear_dict()
+        self._remote_state = state
+        self._remote_service = service
 
     def shutdown(self):
         """Shutdown the AXI connections to the PL remotely
@@ -477,10 +648,10 @@ class RemoteDevice(Device):
         AXI connections using shutdown manager IP cores. This prevents
         potential issues during bitstream loading.
         """
-        self.initial_global_state_file_boot_check()
+        self.check_state()
 
-        if global_state_file_exists():
-            gs = load_global_state()
+        if global_state_file_exists(self._state_tag):
+            gs = load_global_state(self._state_tag)
             for sd_ip in gs.shutdown_ips.values():
                 mmio = self.mmap(sd_ip.base_addr, length=4)
                 # Request shutdown
@@ -508,42 +679,81 @@ class RemoteDevice(Device):
             Whether buffer should be cacheable (0=non-cacheable, 1=cacheable).
             For remote buffers, this is always set to 1.
         **kwargs
-            Additional keyword arguments (currently unused)
+            Additional memory-allocation options.
         """
-        cacheable = 1  # always cacheable for remote buffers
-        elements = 1
+        self.check_state()
+        memory_group = kwargs.pop("memidx", None)
+        if memory_group is not None and (not isinstance(memory_group, int) or memory_group < 0):
+            raise ValueError("Memory index must be a nonnegative integer")
+        expected = kwargs.pop("overlay_marker", self._remote_state[1] or "")
+        if expected != (self._remote_state[1] or ""):
+            raise RuntimeError("The memory belongs to a replaced overlay")
+        return RemoteBuffer._allocate(
+            self._stub['buffer'], self, shape, dtype,
+            memory_group=memory_group, overlay_marker=expected,
+        )
+
+
+class RemoteZynqDevice(ZynqArch, RemoteDevice):
+    """Remote device for Zynq-7000 SoCs"""
+
+
+class RemoteZynqUltrascaleDevice(ZynqUltrascaleArch, RemoteDevice):
+    """Remote device for Zynq UltraScale+ MPSoCs and RFSoCs"""
+
+
+class RemoteVersalDevice(VersalArch, RemoteDevice):
+    """Remote device for Versal adaptive SoCs"""
+
+
+class RemoteDeviceTreeSegment(DeviceTreeSegment):
+    """Device tree segment applied to a remote device
+
+    Parameters
+    ----------
+    dtbo_path : str
+        The path to the dtbo file on this machine.
+    device : RemoteDevice
+        The remote device the segment is applied to.
+    """
+
+    def __init__(self, dtbo_path, device):
+        super().__init__(dtbo_path)
+        self.device = device
+        self.sysfs_dir = posixpath.join(
+            SYSTEM_DEVICE_TREE_PATH, "pynq-remote-" + self.dtbo_name
+        )
+
+    def is_dtbo_applied(self):
+        status = posixpath.join(self.sysfs_dir, "status")
+        if not self.device.exists_file(status).exists:
+            return False
+        return self.device.read_file(status) == b"applied\n"
+
+    def insert(self):
         try:
-            for s in shape:
-                elements *= s
-        except TypeError:
-            elements = shape
-        dtype = np.dtype(dtype)
-        size = elements * dtype.itemsize
-        response = self._stub['buffer'].allocate(
-            buffer_pb2.AllocateRequest(size=size,
-                                       dtype=dtype.str,
-                                       cacheable=bool(cacheable)
-                                       )
+            response = self.device._stub["device"].set_device_tree(
+                remote_device_pb2.DeviceTreeRequest(
+                    name=self.dtbo_name, data=Path(self.dtbo_path).read_bytes()
+                )
+            )
+            if not response.applied:
+                raise RuntimeError(
+                    "Failed to apply device-tree overlay {}.".format(self.dtbo_name)
+                )
+        except Exception:
+            self.remove()
+            getattr(self.device, "devicetree_dict", {}).pop(self.dtbo_name, None)
+            raise
+
+    def remove(self):
+        self.device._stub["device"].set_device_tree(
+            remote_device_pb2.DeviceTreeRequest(name=self.dtbo_name, remove=True)
         )
-        if not response:
-            raise RuntimeError(response.msg)
-        buffer_id = response.buffer_id
-        ar = RemoteBuffer(
-            shape,
-            dtype,
-            stub=self._stub['buffer'],
-            device=self,
-            buffer_id=buffer_id,
-        )
-        return ar
-            
+
 
 class RemoteMemory:
-    """Remote Memory placeholder class
-
-    Placeholder implementation for the memories of an overlay on remote
-    devices. Allocating into a specific memory is not yet implemented for
-    remote PYNQ devices, so buffers are allocated in the default memory.
+    """Memory bank belonging to an overlay on a remote device.
 
     Parameters
     ----------
@@ -555,14 +765,15 @@ class RemoteMemory:
 
     def __init__(self, device, desc):
         self.device = device
-        self.desc = desc or {}
+        self.device.check_state()
+        self.desc = deepcopy(desc) if desc is not None else {}
+        self._state = self.device._remote_state
         self.idx = self.desc.get("idx")
         self.size = self.desc.get("size", self.desc.get("addr_range"))
         self.base_address = self.desc.get("base_address", self.desc.get("phys_addr"))
-        warnings.warn(
-            "Allocating into a specific memory is not yet implemented for "
-            "remote devices; using the default memory instead."
-        )
+        if desc is not None and ("idx" not in self.desc or
+                                 self.desc.get("streaming") or not self.desc.get("used", True)):
+            raise RuntimeError("The selected memory does not support allocation")
 
     def allocate(self, shape, dtype, **kwargs):
         """Create a new buffer in the memory
@@ -575,7 +786,18 @@ class RemoteMemory:
             Data type of the array
 
         """
-        return self.device.allocate(shape, dtype, **kwargs)
+        self.device.check_state()
+        if self._state != self.device._remote_state:
+            raise RuntimeError("The memory belongs to a replaced overlay")
+        return self.device.allocate(shape, dtype, memidx=self.idx,
+                                    overlay_marker=self._state[1] or "", **kwargs)
+
+
+def _release_remote_resource(rpc, request):
+    try:
+        rpc(request, timeout=5)
+    except grpc.RpcError:
+        pass
 
 
 class RemoteGPIO:
@@ -592,8 +814,6 @@ class RemoteGPIO:
         Input/output direction of the GPIO.
     """
 
-    _GPIO_MIN_USER_PIN = {'versal_gpio': 26, 'pmc_gpio': 52}
-    
     def __init__(self, gpio_index, direction, device=None):
         """Return a new RemoteGPIO object.
 
@@ -604,10 +824,11 @@ class RemoteGPIO:
         direction : 'str'
             Input/output direction of the GPIO.
         device : RemoteDevice
-            Device object for RemoteGPIO operations
+            Device object for RemoteGPIO operations. Defaults to
+            `Device.active_device`.
         """
         if device is None:
-            raise RuntimeError("RemoteGPIO requires a RemoteDevice instance")
+            device = Device.active_device
         self.device = device
         self.gpio_index = gpio_index
         self._direction = direction
@@ -617,6 +838,13 @@ class RemoteGPIO:
             gpio_pb2.GetGpioRequest(index=gpio_index, direction=direction)
         )
         self._gpio_id = response.gpio_id
+        self._exported = True
+        self._finalizer = None
+        if response.shared_ownership:
+            self._finalizer = weakref.finalize(
+                self, _release_remote_resource, self._stub.unexport,
+                gpio_pb2.GpioUnexportRequest(gpio_id=self._gpio_id),
+            )
         
     def read(self):
         """The method to read a value from the GPIO.
@@ -667,9 +895,18 @@ class RemoteGPIO:
         None
 
         """
-        response = self._stub.unexport(
-            gpio_pb2.GpioUnexportRequest(gpio_id=self._gpio_id)
-        )
+        if not self._exported:
+            return
+        try:
+            self._stub.unexport(
+                gpio_pb2.GpioUnexportRequest(gpio_id=self._gpio_id), timeout=5
+            )
+        except grpc.RpcError as error:
+            if error.code() != grpc.StatusCode.NOT_FOUND:
+                raise
+        self._exported = False
+        if self._finalizer is not None:
+            self._finalizer.detach()
         
     def release(self):
         """The method to release the GPIO.
@@ -691,6 +928,8 @@ class RemoteGPIO:
             True if the GPIO is still loaded.
 
         """
+        if not self._exported:
+            return False
         response = self._stub.is_exported(
             gpio_pb2.GpioIsExportedRequest(gpio_id=self._gpio_id)
         )
@@ -730,7 +969,8 @@ class RemoteGPIO:
             The label of the GPIO driver to look for, as defined in a
             device tree entry.
         device : RemoteDevice
-            Remote device object for RemoteGPIO operations
+            Remote device object for RemoteGPIO operations. Defaults to
+            `Device.active_device`.
 
         Returns
         -------
@@ -739,8 +979,8 @@ class RemoteGPIO:
 
         """
         if device is None:
-            raise RuntimeError("get_gpio_base_path requires a RemoteDevice instance.")
-        if target_label is None and _is_versal(device):
+            device = Device.active_device
+        if target_label is None and isinstance(device, VersalArch):
             raise ValueError(
                 "target_label must be specified on Versal; use "
                 "'versal_gpio' or 'pmc_gpio'."
@@ -778,7 +1018,8 @@ class RemoteGPIO:
             The label of the GPIO driver to look for, as defined in a
             device tree entry.
         device : RemoteDevice
-            Remote device object for RemoteGPIO operations
+            Remote device object for RemoteGPIO operations. Defaults to
+            `Device.active_device`.
 
         Returns
         -------
@@ -786,9 +1027,6 @@ class RemoteGPIO:
             The GPIO index of the base.
 
         """
-        if device is None:
-            raise RuntimeError("get_gpio_base requires a RemoteDevice instance.")
-        
         base_path = RemoteGPIO.get_gpio_base_path(target_label=target_label, device=device)
         if base_path is not None:
             return int(''.join(x for x in base_path if x.isdigit()))
@@ -814,6 +1052,9 @@ class RemoteGPIO:
         target_label : str
             The label of the GPIO driver to look for, as defined in a
             device tree entry.
+        device : RemoteDevice
+            Remote device object for RemoteGPIO operations. Defaults to
+            `Device.active_device`.
 
         Returns
         -------
@@ -822,22 +1063,19 @@ class RemoteGPIO:
 
         """
         if device is None:
-            raise RuntimeError("get_gpio_pin requires a RemoteDevice instance.")
+            device = Device.active_device
         
-        if _is_versal(device):
-            if target_label not in RemoteGPIO._GPIO_MIN_USER_PIN:
+        if isinstance(device, VersalArch):
+            if target_label not in device._GPIO_MIN_USER_PIN:
                 raise ValueError(
                     "target_label must be specified on Versal; use "
                     "'versal_gpio' or 'pmc_gpio'."
                 )
-            GPIO_OFFSET = RemoteGPIO._GPIO_MIN_USER_PIN[target_label]
+            GPIO_OFFSET = device._GPIO_MIN_USER_PIN[target_label]
         elif target_label is not None:
             GPIO_OFFSET = 0
         else:
-            if device.arch == "aarch64":
-                GPIO_OFFSET = 78
-            else:
-                GPIO_OFFSET = 54
+            GPIO_OFFSET = device._GPIO_MIN_USER_PIN
         return (RemoteGPIO.get_gpio_base(target_label=target_label, device=device) +
                 GPIO_OFFSET +
                 gpio_user_index)
@@ -863,7 +1101,8 @@ class RemoteGPIO:
             The label of the GPIO driver to look for, as defined in a
             device tree entry.
         device : RemoteDevice
-            Remote device object for RemoteGPIO operations
+            Remote device object for RemoteGPIO operations. Defaults to
+            `Device.active_device`.
 
         Returns
         -------
@@ -872,7 +1111,7 @@ class RemoteGPIO:
 
         """
         if device is None:
-            raise RuntimeError("get_gpio_npins requires a RemoteDevice instance.")
+            device = Device.active_device
         
         stub = device._stub['gpio']
         response = stub.get_gpio_npins(
@@ -881,26 +1120,6 @@ class RemoteGPIO:
         )
         return response.npins 
         
-
-class RemoteInterrupt:
-    """Remote Interrupt placeholder class
-    
-    Placeholder implementation for interrupt handling on remote devices.
-    Interrupt functionality is not yet implemented for remote PYNQ devices.
-    
-    Parameters
-    ----------
-    fullpath : str, optional
-        Full path to interrupt device
-    """
-    
-    def __init__(self, fullpath=None):
-        self.fullpath = fullpath
-        warnings.warn(f"Interrupts are not yet implemented for remote devices")
-        
-    def wait(self, timeout=None):
-        raise RuntimeError("Interrupts are not yet implemented for remote devices")
-
 
 class RemoteUioController:
     """Remote UIO Controller placeholder class
@@ -953,10 +1172,16 @@ class _AccessHook:
         length : int
             Number of bytes to read
         """
-        data = self.mmio.read(offset, length)
-        if isinstance(data, int):
-            data = data.to_bytes(length, byteorder='little')
-        return data
+        if offset < 0 or length < 0 or offset + length > self.mmio.length:
+            raise ValueError("Array access exceeds the mapped region.")
+        if not length:
+            return b""
+        start = offset - offset % 4
+        data = b"".join(
+            self.mmio.read(word).to_bytes(4, "little")
+            for word in range(start, offset + length, 4)
+        )
+        return data[offset - start:offset - start + length]
 
     def write(self, offset, data):
         """Write data to remote MMIO
@@ -965,10 +1190,21 @@ class _AccessHook:
         ----------
         offset : int
             Offset from base address  
-        data : bytes or int
+        data : bytes
             Data to write to remote device
         """
-        self.mmio.write(offset, data)
+        if offset < 0 or offset + len(data) > self.mmio.length:
+            raise ValueError("Array access exceeds the mapped region.")
+        if not data:
+            return
+        start = offset - offset % 4
+        end = offset + len(data)
+        prefix = suffix = b""
+        if offset % 4:
+            prefix = self.mmio.read(start).to_bytes(4, "little")[:offset - start]
+        if end % 4:
+            suffix = self.mmio.read(end - end % 4).to_bytes(4, "little")[end % 4:]
+        self.mmio.write(start, prefix + data + suffix)
 
 class RemoteMMIO:
     """Memory-mapped I/O for remote devices via gRPC
@@ -991,11 +1227,17 @@ class RemoteMMIO:
     """
         self._stub = stub
         response = self._stub.get_mmio(
-            mmio_pb2.GetMmioRequest(base_addr=address, length=length)
+            mmio_pb2.GetMmioRequest(base_addr=address, length=length, releasable=True)
         )
         if response.msg:
             raise RuntimeError(response.msg)
         self.mmio_id = response.mmio_id
+        self.length = length
+        # The array hook retains this mapping while any view is still live.
+        weakref.finalize(
+            self, _release_remote_resource, stub.release_mmio,
+            mmio_pb2.ReleaseMmioRequest(mmio_id=self.mmio_id),
+        )
 
         self._hook = _AccessHook(address, self)
         stype = tnp._convert_dtype("u4", to="array")
@@ -1011,14 +1253,23 @@ class RemoteMMIO:
             raise ValueError("MMIO only supports big and little endian.")
         if offset % 4:
             raise MemoryError("Unaligned read: offset must be multiple of 4.")
+        if offset + max(4, length) > self.length:
+            raise ValueError("Read exceeds the mapped region.")
+
+        if length == 8:
+            first = self.read(offset)
+            second = self.read(offset + 4)
+            if word_order == "little":
+                return (second << 32) | first
+            return (first << 32) | second
 
         response = self._stub.read(
             mmio_pb2.ReadRequest(mmio_id=self.mmio_id, offset=offset,
-                                          length=length, word_order=word_order)
+                                          length=4, word_order=word_order)
         )
         if response.msg:
             raise RuntimeError(response.msg)
-        return response.data
+        return response.data & ((1 << (length * 8)) - 1)
 
     def write(self, offset, data):
         if offset < 0:
@@ -1053,190 +1304,3 @@ class RemoteMMIO:
 
         if response.msg:
             raise RuntimeError(response.msg)
-
-
-class RemoteBuffer(np.ndarray):
-    """A subclass of numpy.ndarray which represents memory allocated
-    on a remote device. The buffer operates on a local cache and
-    requires explicit synchronization with the remote device using
-    `sync_to_device` and `sync_from_device`. The DMA driver handles
-    this automatically when using the `transfer` method 
-    
-    As physically contiguous memory is a limited resource on remote 
-    devices, it is strongly recommended to free the underlying 
-    buffer with `del` when the buffer is no longer needed. 
-    Alternatively a `with` statement can be used to automatically 
-    free the memory at the end of the scope.
-
-    This class should not be constructed directly and instead
-    created using `RemoteDevice.allocate()`.
-
-    Attributes
-    ----------
-    device_address: int
-        The physical address of the buffer on the remote device.
-    coherent: bool
-        Whether the buffer is cache coherent. Always set to False for RemoteBuffer.
-    stub: grpc stub
-        gRPC stub for buffer operations.
-    buffer_id: int
-        Unique identifier for the remote buffer.
-    freed: bool
-        Indicates whether the buffer has been freed.
-    device: RemoteDevice
-        The remote device associated with this buffer.
-
-    """
-
-    def __new__(cls, shape, dtype, stub, buffer_id, device=None, coherent=False):
-        """
-        Create a new RemoteBuffer instance.
-
-        Parameters
-        ----------
-        shape : tuple
-            Shape of the buffer.
-        dtype : str or numpy.dtype
-            Data type of the buffer.
-        stub : grpc stub
-            gRPC stub for buffer operations.
-        buffer_id : int
-            Unique identifier for the remote buffer.
-        device : RemoteDevice, optional
-            The remote device associated with this buffer. Default is None.
-        coherent : bool, optional
-            Whether the buffer is cache coherent. Default is False.
-
-        Returns
-        -------
-        RemoteBuffer
-            A new instance of the RemoteBuffer class.
-        """
-        self = super().__new__(cls, shape, dtype)
-        self.stub = stub
-        self.buffer_id = buffer_id
-        self.coherent = False  # Always set to False for RemoteBuffer
-        self.freed = False
-        self.device = device
-        return self
-
-    def __array_finalize__(self, obj):
-        if isinstance(obj, RemoteBuffer):
-            self.coherent = obj.coherent
-            self.stub = obj.stub
-            self.buffer_id = obj.buffer_id
-            self.device = obj.device
-        else:
-            self.stub = None
-            self.buffer_id = None
-            self.coherent = None
-
-    def __del__(self):
-        if hasattr(self, 'freed') and not self.freed:
-            try:
-                self.freebuffer()
-            except Exception:
-                pass
-    
-
-    def freebuffer(self):
-        """Free the remote buffer memory
-        
-        Explicitly releases the buffer memory on the remote device.
-        Called automatically by destructor.
-        """
-        if not self.freed:
-            self.freed = True
-            response = self.stub.freebuffer(
-                buffer_pb2.FreeBufferRequest(buffer_id=self.buffer_id)
-            )
-            if response.msg:
-                raise RuntimeError(response.msg)
-
-    def flush(self):
-        """Flush local changes to the remote buffer."""
-        data_bytes = self.tobytes()
-        total_size = len(data_bytes)
-
-        def request_iterator():
-            CHUNK_SIZE = 2 * 1024 * 1024  # 2MB chunks
-            for i in range(0, total_size, CHUNK_SIZE):
-                chunk = data_bytes[i:i + CHUNK_SIZE]
-                yield buffer_pb2.BufferWriteRequest(
-                    buffer_id=self.buffer_id,
-                    data=chunk
-                )
-
-        response = self.stub.write(request_iterator())
-        if response.msg:
-            raise RuntimeError(response.msg)
-
-        # Perform a FlushRequest to sync PS and PL
-        response = self.stub.flush(
-            buffer_pb2.FlushRequest(buffer_id=self.buffer_id)
-        )
-        if response.msg:
-            raise RuntimeError(response.msg)
-
-    def invalidate(self):
-        """Invalidate the local cache and sync from the remote buffer."""
-        # Perform an InvalidateRequest to sync PS and PL
-        response = self.stub.invalidate(
-            buffer_pb2.InvalidateRequest(buffer_id=self.buffer_id)
-        )
-        if response.msg:
-            raise RuntimeError(response.msg)
-
-        # Perform a BufferReadRequest to update the local cache
-        request = buffer_pb2.BufferReadRequest(buffer_id=self.buffer_id)
-        response_stream = self.stub.read(request)
-
-        data_bytes = b""
-        for response in response_stream:
-            data_bytes += response.data
-
-        flat_data = np.frombuffer(data_bytes, dtype=self.dtype)
-        self[:] = flat_data.reshape(self.shape)
-
-    def sync_to_device(self):
-        """Copy the contents of the local buffer to the remote device."""
-        self.flush()
-
-    def sync_from_device(self):
-        """Copy the contents of the remote buffer to the local buffer."""
-        self.invalidate()
-
-    @property
-    def cacheable(self):
-        return not self.coherent
-        
-    @property
-    def physical_address(self):
-        response = self.stub.physical_address(
-            buffer_pb2.AddressRequest(buffer_id=self.buffer_id)
-        )
-        if response.msg:
-            raise RuntimeError(response.msg)
-        return response.address
-    
-    @property
-    def device_address(self):
-        return self.physical_address 
-
-    @property
-    def virtual_address(self):
-        response = self.stub.virtual_address(
-            buffer_pb2.AddressRequest(buffer_id=self.buffer_id)
-        )
-        if response.msg:
-            raise RuntimeError(response.msg)
-        return response.address
-    
-    def __enter__(self):
-        """Enter the runtime context related to this object."""
-        return self
-
-    def __exit__(self, exc_type, exc_value, traceback):
-        """Exit the runtime context and release the buffer."""
-        self.freebuffer()
-        return 0

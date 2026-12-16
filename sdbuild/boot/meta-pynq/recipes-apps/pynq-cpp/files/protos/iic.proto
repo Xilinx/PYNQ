@@ -1,0 +1,39 @@
+// Copyright (C) 2026 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: BSD-3-Clause
+
+syntax = "proto3";
+package iic;
+
+service Iic {
+    rpc open(OpenRequest) returns (stream OpenResponse) {}
+    rpc transfer(TransferRequest) returns (TransferResponse) {}
+}
+
+message OpenRequest {
+    string owner = 1;
+    uint64 base_address = 2;
+    uint64 length = 3;
+    string boot_id = 4;
+    string overlay_marker = 5;
+}
+
+message OpenResponse {}
+
+message TransferRequest {
+    enum Operation {
+        SEND = 0;
+        RECEIVE = 1;
+        WAIT = 2;
+    }
+    string owner = 1;
+    Operation operation = 2;
+    uint32 address = 3;
+    bytes data = 4;
+    uint32 length = 5;
+    bool repeated_start = 6;
+}
+
+message TransferResponse {
+    uint32 transferred = 1;
+    bytes data = 2;
+}
