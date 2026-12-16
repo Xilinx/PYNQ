@@ -6,11 +6,13 @@ service Mmio{
     rpc get_mmio (GetMmioRequest) returns (GetMmioResponse) {}
     rpc read (ReadRequest) returns (ReadResponse) {}
     rpc write (WriteRequest) returns (WriteResponse) {}
+    rpc release_mmio (ReleaseMmioRequest) returns (ReleaseMmioResponse) {}
 }
 
 message GetMmioRequest {
     uint64 base_addr = 1;
     uint64 length = 2;
+    bool releasable = 3;
 }
 
 message GetMmioResponse {
@@ -42,3 +44,9 @@ message WriteResponse {
     bool status = 1;
     optional string msg = 2;
 }
+
+message ReleaseMmioRequest {
+    string mmio_id = 1;
+}
+
+message ReleaseMmioResponse {}

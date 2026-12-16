@@ -1,4 +1,5 @@
-#   Copyright (c) 2019, Xilinx, Inc.
+#   Copyright (c) 2019-2022, Xilinx, Inc.
+#   Copyright (C) 2022-2026 Advanced Micro Devices, Inc.
 #   SPDX-License-Identifier: BSD-3-Clause
 
 
@@ -148,6 +149,9 @@ class Bitstream:
         self.timestamp = ""
         self.partial = partial
 
+    def _prepare_download(self):
+        self.device._prepare_download(self)
+
     def download(self, parser=None):
         """Download the bitstream onto PL and update PL information.
 
@@ -165,6 +169,7 @@ class Bitstream:
         None
 
         """
+        self._prepare_download()
         self.device.download(self, parser)
 
     def gen_cache(self, parser=None):

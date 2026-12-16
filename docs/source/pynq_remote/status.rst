@@ -5,7 +5,7 @@ Current Status
 
 This document outlines the current status of PYNQ.remote.
 
-* **Supported PYNQ Version**: 4.0.0
+* **Supported PYNQ Version**: 4.1.0
 * **Required Tool Version**: 2025.2
 * **Validated Platforms**:
    * `ZCU104 <https://www.amd.com/en/products/adaptive-socs-and-fpgas/evaluation-boards/zcu104.html>`_
@@ -19,7 +19,6 @@ This document outlines the current status of PYNQ.remote.
    * :doc:`../pynq_libraries/dma`
    * :doc:`../pynq_libraries/allocate`
    * :doc:`../pynq_libraries/psgpio` (``RemoteGPIO``)
+   * PL :doc:`../pynq_libraries/interrupt` and interrupt-driven DMA
    * RFSoC clock and data converter control (RFSoC remote images)
    * Multi-board support
-* **Not yet supported**:
-   * :doc:`../pynq_libraries/interrupt`

@@ -1,4 +1,5 @@
 # Copyright (C) 2022 Xilinx, Inc
+# Copyright (C) 2022-2026 Advanced Micro Devices, Inc.
 # SPDX-License-Identifier: BSD-3-Clause
 
 import os
@@ -12,20 +13,18 @@ from .pl import PL
 from .pl_server import Device
 from .ps import Clocks
 from .registers import Register
+from .gpio import GPIO
+from .interrupt import Interrupt
 
 if os.environ.get("PYNQ_REMOTE_DEVICES", False):
-    from .pl_server.remote_device import RemoteGPIO as GPIO
-    from .pl_server.remote_device import RemoteInterrupt as Interrupt
     from .pl_server.remote_device import RemoteUioController as UioController   
     import sys
     from .remote import xrfdc as _remote_xrfdc, xrfclk as _remote_xrfclk
     sys.modules["xrfdc"] = _remote_xrfdc
     sys.modules["xrfclk"] = _remote_xrfclk
 else:
-    from .gpio import GPIO
-    from .interrupt import Interrupt
     from .uio import UioController
     from .pmbus import DataRecorder, get_rails
 
 __all__ = ["lib", "tests"]
-__version__ = "4.0.0"
+__version__ = "4.1.0"
