@@ -274,7 +274,7 @@ to the accelerator and a second task to bring frames back from the accelerator.
             await dma.recvchannel.wait_async()
             await hdmi_out.writeframe_async(frame)
 
-Zynq Ultrascale+ DisplayPort
+Zynq UltraScale+ DisplayPort
 ----------------------------
 
 The ZCU104 board has a DisplayPort interface, but the VCK190 does not. The

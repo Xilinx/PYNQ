@@ -16,10 +16,10 @@ system. Dedicated hardware controllers and additional soft (real-time) processor
 built in Programmable Logic. This means
 performance on these interfaces can be much higher than other embedded systems.
 
-PYNQ runs on Linux. For Zynq Ultrascale+ and Versal, the following PS peripherals are
+PYNQ runs on Linux. For Zynq UltraScale+ and Versal, the following PS peripherals are
 used by default: SD Card to boot the system and host the Linux file system, UART for
 Linux terminal access, and USB. Ethernet can be used to connect to Jupyter notebook or on 
-Zynq Ultrascale+, Ethernet over USB Gadget. 
+Zynq UltraScale+, Ethernet over USB Gadget. 
 
 The USB port and other standard interfaces can be used to connect off-the-shelf
 USB and other peripherals to the PS where they can be controlled from
@@ -39,7 +39,7 @@ extended to support additional IP.
 
 Zynq UltraScale+ and Versal platforms usually have one or more *headers* or *interfaces* that allow
 connection of external peripherals, or to connect directly to the PL
-pins. On the Zynq Ultrascale+, a range of off-the-shelf peripherals can be connected to the Pmod
+pins. On the Zynq UltraScale+, a range of off-the-shelf peripherals can be connected to the Pmod
 interfaces. Other peripherals can be connected to these ports via adapters, or
 with a breadboard. Note that while a peripheral can be physically connected to
 the PL pins, a controller must be built into the overlay, and a software

@@ -31,14 +31,14 @@ Examples
 
    base = Overlay("base.bit") # base.pdi on Versal
 
-The ``.bit`` / ``.pdi`` file paths can be provided as relative or absolute paths.
+The ``.xsa``, ``.bit`` or ``.pdi`` file paths can be provided as relative or absolute paths.
 The Overlay class will also search the packages directory for installed packages, and
 download an overlay found in this location.
 
 .. code-block:: Python
 
    base = Overlay("base.bit", download=False) # Overlay is instantiated, but bitstream is
-   not downloaded to PL
+                                              # not downloaded to PL
 
    base.download() # Explicitly download bitstream to PL
    

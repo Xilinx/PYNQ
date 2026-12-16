@@ -43,14 +43,17 @@ The dictionaries of the Device are populated when an overlay is instantiated.
 Device Types
 ^^^^^^^^^^^^
 
-There are three types of *Devices* supported by PYNQ.
+There are four types of *Devices* supported by PYNQ.
 
 1. ``VersalDevice``: used for Versal devices and programmed with a ``.pdi``
    file.
-2. ``EmbeddedDevice``: used for Zynq UltraScale+ devices and programmed with a ``.bit``
+2. ``ZynqUltrascaleDevice``: used for Zynq UltraScale+ devices and programmed with a ``.bit``
    file.
 3. ``RemoteDevice``: used to control a PYNQ board from a host computer over gRPC. More details
    on remote devices in :ref:`pynq_remote`
+4. ``JtagDevice``: used to program an FPGA and access its IP and memory from a host
+   computer over JTAG. More details on JTAG devices in
+   :doc:`../pynq_package/pynq.pl_server/pynq.pl_server.jtag_device`
 
 The Linux FPGA Manager is used to program the PL for both Versal and Zynq UltraScale+
 devices. ``/dev/mem`` is used to access IP in the PL, and XRT is used to allocate memory.

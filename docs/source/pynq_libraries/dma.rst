@@ -12,7 +12,7 @@ Block Diagram
 -------------
 
 The DMA has an AXI4-Lite control interface, and a read and write channel which consist
-of a AXI master port to access the memory location, and a stream port to connect to 
+of an AXI master port to access the memory location, and a stream port to connect to 
 an IP. 
 
 .. image:: ../images/dma.png

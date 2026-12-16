@@ -39,7 +39,8 @@ The AXI Interrupt Controller can be avoided for overlays with only one
 interrupt, in such overlays the interrupt pin must be connected to the
 first interrupt line of the processing system.
 
-PYNQ only supports interrupts that are connected to ``pl_ps_irq0``.
+PYNQ only supports interrupts that are connected to ``pl_ps_irq0[0]`` on Zynq
+UltraScale+, or ``pl_ps_irq0`` on Versal.
 
 An Example for the PYNQ Interrupt Subsystem
 -------------------------------------------
@@ -64,7 +65,7 @@ The PYNQ interrupt software layer is dependent on the hardware design
 meeting the following restrictions
 
 * All interrupts must ultimately be connected to the first interrupt
-  line of the Zynq Ultrscale+ Processing system or Versal CIPS block
+  line of the Zynq UltraScale+ Processing System or Versal CIPS block
 * Multiple interrupts must be combined using AXI Interrupt controllers
 
 This block design below shows the pattern of using a concat IP block to combine
