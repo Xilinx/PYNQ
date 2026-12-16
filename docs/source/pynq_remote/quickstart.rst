@@ -88,24 +88,18 @@ Install the overlay and its notebooks:
 
 The notebooks are installed in ``pynq-notebooks/ZCU104/pynq-helloworld``.
 
-Step 5: Prepare and Boot the Target Device
-------------------------------------------
+Step 5: Running JupyterLab
+--------------------------
 
-* Create a PYNQ.remote image using the instructions in :doc:`image_build`.
-* Flash the image to your SD card (see :doc:`../appendix/sdcard`).
-* Insert the SD card and power on the device.
+With a PYNQ.remote image (see :doc:`image_build`) flashed to the SD card (see
+:doc:`../appendix/sdcard`) and the board powered on, you are ready to launch
+JupyterLab.
 
 Remote images configure both a static address of ``192.168.2.99`` and DHCP.
-If your host is on the ``192.168.2.0/24`` network, continue to Step 6 and use
-that address in ``PYNQ_REMOTE_DEVICES``.
-
-If the board is on a different network, use the DHCP address from your router's
-client list. See :doc:`troubleshooting` if you need to use a USB serial console.
-The first time you connect over serial, log in as ``amd-edf`` and set a password
-when prompted.
-
-Step 6: Running JupyterLab
---------------------------
+If your host is not on the ``192.168.2.0/24`` network, use the DHCP address from
+your router's client list instead. See :doc:`troubleshooting` if you need to use
+a USB serial console. The first time you connect over serial, log in as
+``amd-edf`` and set a password when prompted.
 
 Before running any overlays, the IP address assigned to your board must be stored in an
 environment variable called ``PYNQ_REMOTE_DEVICES``. This can be configured directly in a
