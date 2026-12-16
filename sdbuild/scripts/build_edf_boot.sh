@@ -14,8 +14,7 @@ BOARD_PATH="${BOARD_PATH:?BOARD_PATH must be set}"
 OUTPUT_DIR="${OUTPUT_DIR:?OUTPUT_DIR must be set}"
 ROOTDIR="${ROOTDIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 
-# Exported so bitbake's BB_ORIGENV captures them (device-tree.bbappend reads
-# these; BB_ENV_PASSTHROUGH_ADDITIONS whitelists them).
+# Passed to BitBake through BB_ENV_PASSTHROUGH_ADDITIONS.
 export PYNQ_BOARDNAME="${BOARD}"
 export FPGA_MANAGER="${FPGA_MANAGER:-1}"
 export PYNQ_BOARD_DTSI="${BOARD_PATH}/edf_bsp/board.dtsi"
@@ -110,10 +109,11 @@ BB_NUMBER_THREADS = "${BB_NUMBER_THREADS}"
 PARALLEL_MAKE = "-j ${PARALLEL_MAKE_JOBS}"
 INHERIT += "rm_work"
 
-# Mask meta-pynq recipes not yet ported to Scarthgap.
-BBMASK += "meta-pynq/recipes-filesystem/python/python3-pynq.*\.bb"
-BBMASK += "meta-pynq/recipes-core/images/petalinux-image-full\.bbappend"
 EOF
+    fi
+
+    if ! grep -qx 'PYNQ_BSP_ENABLE = "1"' "${localconf}"; then
+        echo 'PYNQ_BSP_ENABLE = "1"' >> "${localconf}"
     fi
 
     if [ -d "${META_PYNQ}" ]; then
@@ -188,13 +188,6 @@ SDTEOF
 # Step 4-5: bitbake boot artefacts, kernel, zocl.
 step_build() {
     cd "${BUILDDIR:-${EDF_DIR}/build}"
-    # Rebuild the PYNQ-affected boot recipes so source edits apply (sstate can
-    # otherwise reuse stale outputs). EDF_NO_CLEAN=1 skips.
-    if [ "${EDF_NO_CLEAN:-0}" != "1" ]; then
-        echo ""; echo "--- cleansstate device-tree / u-boot / bootbin ---"
-        MACHINE="${EDF_BOOT_MACHINE}" bitbake -c cleansstate \
-            device-tree u-boot-xlnx xilinx-bootbin || true
-    fi
     echo ""; echo "--- Step 4: bitbake xilinx-bootbin ---"
     MACHINE="${EDF_BOOT_MACHINE}" bitbake xilinx-bootbin
     echo ""; echo "--- Step 5: bitbake virtual/kernel ---"

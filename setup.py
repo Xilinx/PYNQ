@@ -1,4 +1,5 @@
-#   Copyright (c) 2016, Xilinx, Inc.
+#   Copyright (c) 2016-2022, Xilinx, Inc.
+#   Copyright (C) 2022-2026 Advanced Micro Devices, Inc.
 #   SPDX-License-Identifier: BSD-3-Clause
 
 import glob
@@ -18,7 +19,7 @@ from setuptools.command.build_ext import build_ext
 
 # Requirement
 required = [
-    'pynqmetadata',
+    'pynqmetadata>=0.2.0',
     'pynqutils',
     "setuptools>=24.2.0",
     "cffi",
@@ -26,11 +27,14 @@ required = [
     "pycparser<3",
     "numpy<2.0",
     "nest_asyncio",
-    'grpcio==1.64.0',
-    'grpcio-tools==1.64.0',
 ]
 
-REMOTE_INSTALL = os.environ.get("PYNQ_REMOTE", False)
+REMOTE_INSTALL = not (
+    os.path.isfile("/proc/device-tree/chosen/pynq_board")
+    or os.environ.get("PYNQ_BUILD_CLASSIC") == "1"
+)
+if REMOTE_INSTALL:
+    required.extend(['grpcio==1.64.0', 'grpcio-tools==1.64.0'])
 
 ZU_ARCH = "aarch64"
 if "PYNQ_BUILD_ARCH" in os.environ:
@@ -104,6 +108,7 @@ extend_pynq_package(
         "pynq/lib/pynqmicroblaze",
         "pynq/lib/pmod",
         "pynq/pl_server/default.xclbin",
+        "pynq/pl_server/jtag.tcl",
     ]
 )
 
@@ -362,6 +367,7 @@ extend_pynq_package(
 console_scripts = [
     "pynq = pynq._cli.cmd:main",
     "pynq-get-notebooks = pynq._cli.get_notebooks:main",
+    "pynq-install = pynq._cli.install:main",
 ]
 if REMOTE_INSTALL:
     console_scripts.append("pynq-remote-selftest = pynq.remote.selftest.runner:main")
