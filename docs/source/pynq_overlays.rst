@@ -23,7 +23,7 @@ accelerators.
 For example, image processing is a typical application where the FPGAs can
 provide acceleration. A software programmer can use an overlay in a similar way
 to a software library to run some of the image processing functions (e.g. edge
-detect, thresholding etc.) on the FPGA fabric. Overlays can be loaded to the
+detect, thresholding etc.) on the FPGA fabric.  Overlays can be loaded to the
 FPGA dynamically, as required, just like a software library. In this example,
 separate image processing functions could be implemented in different overlays
 and loaded from Python on demand.

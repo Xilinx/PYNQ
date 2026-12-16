@@ -11,7 +11,8 @@ against the :ref:`golden reference design <vck190-golden-reference>` which confi
 the processors, NoC and DDR during boot. The ``base.pdi`` overlay configures the programmable
 logic at runtime without re-initializing the processor.
 
-The base overlay can also be used as a reference design for creating new customized overlays.
+The base overlay can also be used as a reference design for creating new
+customized overlays.
 
 VCK190 Base Design
 ------------------
