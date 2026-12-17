@@ -37,9 +37,6 @@ hardware overlays without needing to design an overlay themselves. This is
 analogous to software libraries created by expert developers which are then used
 by many other software developers working at the application level.
 
-.. warning::
-    PYNQ cannot currently be used to program Versal overlays with custom AI Engine designs.
-
 .. toctree::
     :maxdepth: 1
     :hidden:
