@@ -105,9 +105,6 @@ Examples
 In the :ref:`zcu104-base-overlay`, two Pmod instances are available: PMODA and
 PMODB. After the overlay is loaded these instances can be accessed as follows:
 
-The VCK190 does not include Pmod interfaces, and so no instances are available in
-its base overlay.
-
 .. code-block:: Python
 
    from pynq.overlays.base import BaseOverlay

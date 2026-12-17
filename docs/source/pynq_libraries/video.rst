@@ -277,10 +277,10 @@ to the accelerator and a second task to bring frames back from the accelerator.
 Zynq UltraScale+ DisplayPort
 ----------------------------
 
-The ZCU104 board has a DisplayPort interface, but the VCK190 does not. The
-PYNQ environment includes a Fluxbox-based desktop environment that can be
-shown over DisplayPort to allow access to Jupyter directly on the board.
-The desktop is disabled by default and can be enabled with
+Some Zynq UltraScale+ boards expose the device's hardened DisplayPort
+interface. The PYNQ environment includes a Fluxbox-based desktop environment
+that can be shown over DisplayPort to allow access to Jupyter directly on the
+board. The desktop is disabled by default and can be enabled with
 ``sudo systemctl enable --now pynq-x11``. For high-performance video output
 over DisplayPort the PYNQ environment offers a ``DisplayPort`` class that
 offers a similar API to the HDMI output. The only change between the
