@@ -14,19 +14,6 @@ To keep large overlay files out of source repositories and PyPI, use
 *link files*. A ``.link`` file maps each board name to a download URL and the
 file's MD5 checksum.
 
-.. code-block:: json
-
-    {
-        "ZCU104": {
-            "url": "https://example.com/zcu104/base.bit",
-            "md5sum": "1df38cf582c4c5d0c8e3ca38be8f1eb3"
-        },
-        "VCK190": {
-            "url": "https://example.com/vck190/base.pdi",
-            "md5sum": "d41d8cd98f00b204e9800998ecf8427e"
-        }
-    }
-
 In case the resource to be downloaded is *global* the *url* and *md5sum*
 entries should be at the top-level of the JSON dictionary. In this case, no 
 device-based resolution will be performed.
