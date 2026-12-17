@@ -16,14 +16,17 @@ Installing PYNQ.remote
 Installing the ``pynq`` package on the host automatically installs remote client
 dependencies and skips native board binaries and overlays.
 
-The commands below use the ``uv`` environment manager tool to install PYNQ, as described
-in :ref:`quickstart`. ``uv`` is just one option, and other package managers may also be used.
-
 **Linux/macOS and Windows (PowerShell):**
 
 .. code-block:: bash
 
-   uv add "pynq @ git+https://github.com/Xilinx/PYNQ.git"
+   pip install pynq
+
+To install the most recent version of PYNQ from GitHub instead:
+
+.. code-block:: bash
+
+   pip install "pynq @ git+https://github.com/Xilinx/PYNQ.git"
 
 Setting ``PYNQ_REMOTE_DEVICES`` at runtime
 ------------------------------------------

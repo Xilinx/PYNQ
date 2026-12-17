@@ -13,69 +13,60 @@ Prerequisites
 -------------
 
 * Host machine running Linux, Windows, or macOS
+* Python 3.11
 * Supported AMD adaptive SoC with network access
 * Network connection between host and target
 
-Step 1: Install uv
-------------------
+Step 1: Create a Virtual Environment
+------------------------------------
 
-We suggest the ``uv`` tool to manage Python versions, projects, and packages in an
-isolated environment. This stops project-specific dependencies from clashing
-with your system. Dependencies for your project are recorded in a
-``pyproject.toml`` file.
-
-``uv`` is just one option, and other environment and package managers can be
-used instead.
-
-The ``uv`` tool can be installed using the following command:
+We suggest installing PYNQ into a
+`Python virtual environment <https://docs.python.org/3/library/venv.html>`_.
+This stops project-specific dependencies from clashing with your system. Run
+the following commands to create and activate one:
 
 **Linux/macOS:**
 
 .. code-block:: bash
 
-   curl -LsSf https://astral.sh/uv/install.sh | sh
+   mkdir remote-project
+   cd remote-project
+   python3 -m venv .venv
+   source .venv/bin/activate
 
 **Windows (PowerShell):**
 
 .. code-block:: powershell
 
-   powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-
-
-Step 2: Create a Project
-------------------------
-
-Running ``uv init --bare`` sets up a project containing a minimal
-``pyproject.toml``. Additionally, passing ``--python "==3.11.*"`` specifies
-that the project uses Python 3.11. Run the following command to create the
-project:
-
-**Linux/macOS and Windows (PowerShell):**
-
-.. code-block:: bash
-
-   uv init remote-project --bare --python "==3.11.*"
+   mkdir remote-project
    cd remote-project
+   python -m venv .venv
+   .venv\Scripts\Activate.ps1
 
-Step 3: Install PYNQ and Dependencies
+Step 2: Install PYNQ and Dependencies
 -------------------------------------
 
 Installing the ``pynq`` package on the host automatically installs remote client
 dependencies and skips native board binaries.
 
 PYNQ can be installed, **followed by** any other dependencies required
-for your project. The first command below installs the most recent version of
-PYNQ from GitHub. ``uv add`` installs packages into the project environment and
-records each of them in the ``pyproject.toml``.
+for your project.
 
 **Linux/macOS and Windows (PowerShell):**
 
 .. code-block:: bash
 
-   uv add "pynq @ git+https://github.com/Xilinx/PYNQ.git"
-   uv add "setuptools<78" "pycparser<3" "numpy<2" scipy ipywidgets plotly anywidget matplotlib pillow ipython jupyterlab voila
+   pip install pynq
+   pip install "setuptools<78" "pycparser<3" "numpy<2" scipy ipywidgets plotly anywidget matplotlib pillow ipython jupyterlab voila
 
-Step 4: Install PYNQ-HelloWorld
+To install the most recent version of PYNQ from GitHub instead, replace the
+first command with:
+
+.. code-block:: bash
+
+   pip install "pynq @ git+https://github.com/Xilinx/PYNQ.git"
+
+Step 3: Install PYNQ-HelloWorld
 -------------------------------
 
 Install the overlay and its notebooks:
@@ -84,11 +75,11 @@ Install the overlay and its notebooks:
 
 .. code-block:: bash
 
-   uv run pynq install pynq-helloworld --board ZCU104
+   pynq install pynq-helloworld --board ZCU104
 
 The notebooks are installed in ``pynq-notebooks/ZCU104/pynq-helloworld``.
 
-Step 5: Running JupyterLab
+Step 4: Running JupyterLab
 --------------------------
 
 With a PYNQ.remote image (see :doc:`image_build`) flashed to the SD card (see
@@ -104,7 +95,7 @@ a USB serial console. The first time you connect over serial, log in as
 Before running any overlays, the IP address assigned to your board must be stored in an
 environment variable called ``PYNQ_REMOTE_DEVICES``. This can be configured directly in a
 Linux/macOS or PowerShell terminal, or in Python using the ``os`` module **before**
-running ``import pynq``. Running ``uv run jupyter-lab`` starts the Jupyter session, allowing
+running ``import pynq``. Running ``jupyter-lab`` starts the Jupyter session, allowing
 you to interact with the board using PYNQ.remote.
 
 **Linux/macOS:**
@@ -112,14 +103,14 @@ you to interact with the board using PYNQ.remote.
 .. code-block:: bash
 
    export PYNQ_REMOTE_DEVICES=192.168.2.99
-   uv run jupyter-lab
+   jupyter-lab
 
 **Windows (PowerShell):**
 
 .. code-block:: powershell
 
    $env:PYNQ_REMOTE_DEVICES = "192.168.2.99"
-   uv run jupyter-lab
+   jupyter-lab
 
 Navigate to the ``pynq-notebooks/ZCU104/pynq-helloworld`` directory and explore the
 ``resizer_pl.ipynb`` notebook.
@@ -131,8 +122,8 @@ Run ``pynq install`` for each board type. For example:
 
 .. code-block:: bash
 
-   uv run pynq install <overlay-package> --board RFSoC4x2
-   uv run pynq install <overlay-package> --board ZCU208
+   pynq install <overlay-package> --board RFSoC4x2
+   pynq install <overlay-package> --board ZCU208
 
 Use a package that supports both boards. Each board gets its own notebooks
 folder under ``pynq-notebooks/<BOARD>/``.

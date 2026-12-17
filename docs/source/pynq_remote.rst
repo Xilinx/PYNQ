@@ -12,7 +12,6 @@ PYNQ.remote
    pynq_remote/remote_device
    pynq_remote/buffer
    pynq_remote/cpp_index
-   pynq_remote/status
    pynq_remote/env_variables
    pynq_remote/troubleshooting
 
@@ -46,6 +45,3 @@ The diagram below illustrates the key differences between Classic PYNQ and PYNQ.
 **Getting Started**
 
 To get started with PYNQ.remote, follow the :ref:`quickstart` guide. This will walk you through setting up your environment, deploying the remote image, and running your first remote application.
-
-.. note::
-      PYNQ.remote is currently in **beta**. Active development is ongoing, and some PYNQ features may have limited support. The API is subject to change in future releases. For more information on currently supported functionality see :ref:`status`.
