@@ -275,7 +275,7 @@ General Questions
 Does PYNQ support Python 2.7?
 -----------------------------
 
-PYNQ v4.0 requires Python 3.10 or later.
+PYNQ requires Python 3.10 or higher.
 
 Where can I find the overlay bitstreams?
 ----------------------------------------
