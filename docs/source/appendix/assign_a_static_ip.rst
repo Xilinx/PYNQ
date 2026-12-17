@@ -46,23 +46,17 @@ The other settings can be left blank.
 Linux
 -----
 
-Newer Ubuntu releases (18.04 and later, including 24.04) don't use
-/etc/network/interfaces any more. Pick the method that matches your system.
-
-On a desktop install, NetworkManager does the job. Go to Settings -> Network,
-click the gear next to your wired connection, open the IPv4 tab and choose
-Manual. Set the address to 192.168.2.1 and the netmask to 255.255.255.0, then
-click Apply. If you prefer the terminal (``nmcli connection show`` lists the
-connection names):
+If your system uses NetworkManager, run ``nmcli connection show`` to find
+the wired connection name. Replace ``Wired connection 1`` below with that name.
 
 .. code-block:: console
 
    sudo nmcli connection modify "Wired connection 1" ipv4.method manual ipv4.addresses 192.168.2.1/24
    sudo nmcli connection up "Wired connection 1"
 
-On a server install, use netplan. Run ``ip link`` to find the name of your
-Ethernet interface (it is often something like enp3s0, not eth0), then create
-/etc/netplan/99-pynq.yaml:
+If your system uses Netplan with systemd-networkd, run ``ip link`` to find
+the wired interface name. Create ``/etc/netplan/99-pynq.yaml`` and replace
+``enp3s0`` with your interface name:
 
 .. code-block:: yaml
 
@@ -74,39 +68,3 @@ Ethernet interface (it is often something like enp3s0, not eth0), then create
          addresses: [192.168.2.1/24]
 
 and apply it with ``sudo netplan apply``.
-
-On older systems that still use ifupdown, do this instead:
-
-* Edit this file (replace gedit with your preferred text editor):
-
-   sudo gedit /etc/network/interfaces
-
-The file usually looks like this:
-
-   .. code-block:: console
-   
-
-      auto lo eth0
-      iface lo inet loopback
-      iface eth0 inet dhcp
-
-
-* Make the following change to set the eth0 interface to the static IP address
-  192.168.2.1
-
-   .. code-block:: console
-   
-      iface eth0 inet static
-         address 192.168.2.1
-         netmask 255.255.255.0
-   
-Your file should look like this:
-
-   .. code-block:: console
-   
-      auto lo eth0
-      iface lo inet loopback
-      iface eth0 inet static
-	      address 192.168.2.1
-	      netmask 255.255.255.0
-   

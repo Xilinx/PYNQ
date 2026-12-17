@@ -10,23 +10,20 @@ package. In future please use ``pynqutils`` directly.
 Downloading Overlays with Setuptools
 ------------------------------------
 
-To avoid needing to put large bitstreams in source code repositories or on PyPI
-PYNQ supports the use of *link files*. A link file is a file with the extension
-``.link`` and contains a JSON dictionary of shell or board name matched against
-the URL where the overlay can be downloaded, and the MD5 checksum of the file.
-For Alveo cards the key is the name of the deployed shell (as reported by
-``pynq.Device.active_device.name``), and for Zynq boards it is the board name.
+To keep large overlay files out of source repositories and PyPI, use
+*link files*. A ``.link`` file maps each board name to a download URL and the
+file's MD5 checksum.
 
-.. code-block :: javascript
+.. code-block:: json
 
     {
-        "xilinx_u200_xdma_201830_2": { 
-            "url": "https://link.to/u200.xclbin",
-            "md5sum": "da1e100gh8e7becb810976e37875de38"
-        },
-        "xilinx_u250_xdma_201830_2": {
-            "url": "https://link.to/u250.xclbin",
+        "ZCU104": {
+            "url": "https://example.com/zcu104/base.bit",
             "md5sum": "1df38cf582c4c5d0c8e3ca38be8f1eb3"
+        },
+        "VCK190": {
+            "url": "https://example.com/vck190/base.pdi",
+            "md5sum": "d41d8cd98f00b204e9800998ecf8427e"
         }
     }
 

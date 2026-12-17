@@ -272,30 +272,18 @@ You can then add or modify the line in the `jupyter_server_config.py` file
 General Questions
 =================
 
-Does PYNQ support Python 2.7?
------------------------------
+What version of Python does PYNQ require?
+-----------------------------------------
 
-No. The PYNQ image is based on Ubuntu 24.04, which does not include Python 2.7
-in the root file system. The Python package *pynq* requires Python 3 (the image
-uses Python 3.12); this python package is not compatible with Python 2.7.
+PYNQ v4.0 requires Python 3.10 or later. The Ubuntu 24.04 image
+uses Python 3.12.
 
 Where can I find the overlay bitstreams?
 ----------------------------------------
-In order to keep a reasonable Github repository size, starting from image v2.5,
-we no longer store bitstreams in our Github repository. 
-Instead, we provide a simple script allowing users to build the ZCU104 base
-overlay bitstream by themselves. This script
-(`build.sh`) is located at the root of the PYNQ repository. To run this
-script, make sure you have Vivado and Vitis installed on your Ubuntu machine, 
-and run:
-
-   .. code-block:: console
-
-      ./build.sh
-
-To build the bitstream of any other overlay, run ``make`` in the overlay folder
-under ``boards/``. If you are using our SD build flow, the bitstream of the
-board's boot overlay is built automatically if it is missing.
+The PYNQ image includes the board's base overlay. To build an overlay from
+source, run ``make`` in its directory under ``boards/`` with the required Vivado
+tools installed. The SD image build builds the board's configured overlay if
+it is missing.
 
 Where can I find the MicroBlaze bin files?
 ------------------------------------------

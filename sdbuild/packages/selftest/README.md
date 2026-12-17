@@ -17,7 +17,7 @@ sdbuild/packages/selftest/
 │   └── board_helpers.py       # overlay helpers for hardware tests
 ├── tests/bash/                # OS / image checks (sourced by run_test.sh)
 ├── tests/python/              # PYNQ / overlay checks (run as scripts)
-└── manifests/                 # not in source; created on the image by pre.sh, board JSON installed here
+└── manifests/                 # optional defaults; board JSON installed at build time
 ```
 
 During an image build, `pre.sh` installs this tree and copies

@@ -32,10 +32,7 @@ binaries (.bit), overlay metadata files (.hwh), PYNQ MicroBlaze binaries
 The most straightforward way of including non-python files is to add a
 `MANIFEST.in`_ to the project.
 
-In addition PYNQ provides two mechanisms that can be used to aid deployments of
-notebooks and large overlay files. These are particularly useful for Alveo
-xclbin files, which can exceed 100 MBs each, but they also work for other files
-such as ``.bit``, ``.hwh`` and ``.pdi``.
+PYNQ also provides two ways to distribute notebooks and large overlay files.
 
 Registering PYNQ Notebooks
 --------------------------
@@ -51,9 +48,8 @@ device.
 Link File Processing
 --------------------
 
-In place of large overlay files, your repository can instead contain ``.link``
-files, such as ``xclbin.link``, which provide locations where the real files (for
-example xclbin files) can be downloaded for particular devices or shells.
+You can use a ``.link`` file, such as ``base.bit.link``, to point to overlay
+downloads for specific boards.
 For more details on the link format see the
 :ref:`pynq-utils` documentation. ``.link`` files alongside notebooks will be
 resolved when the ``pynq get-notebooks`` command is run. If you would prefer
@@ -75,8 +71,7 @@ the ``--download-all`` option.
 Example Setup Script
 --------------------
 
-An example of using pip's **setup.py** file which delivers xclbin or large 
-overlay files and notebooks using the PYNQ mechanisms is shown below.
+This example uses ``setup.py`` to distribute overlay files and notebooks.
 
 .. code-block :: python
 
@@ -169,24 +164,6 @@ are shown below:
 To get those files manually, users can simply run the `build.sh` located 
 at the root of the PYNQ repository (make sure you have the correct version of
 Xilinx tools beforehand).
-
-.. note::
-
-   ``build.sh`` only builds the files needed for the source
-   distribution of the ``pynq`` library itself: the ZCU104 ``base`` overlay and
-   the Pmod MicroBlaze BSP generated from it. It does **not** build the base
-   overlay for any other board, including the VCK190.
-
-   The VCK190 ``base`` overlay is not included in the repository either:
-   ``boards/VCK190/base`` only contains the Makefile and the Tcl and Python
-   sources, so ``base.pdi`` and ``base.hwh`` do not exist until you build them.
-   To build them, run ``make`` in ``boards/VCK190/base`` (Vivado is
-   required). The base overlay is built against the VCK190 golden reference
-   design in ``boards/VCK190/golden``, so if the golden outputs do not exist
-   yet, ``make`` builds them first (``golden.xsa``, ``golden_boot.pdi``,
-   ``golden_noc.ncr`` and ``golden_routed.dcp``). It then produces
-   ``base.xsa``, ``base.pdi`` and ``base.hwh``, and runs the timing and
-   compatibility checks against golden.
 
 Once you have all the files, including the files mentioned above, you can
 package the entire GitHub repository into a source distribution package.
