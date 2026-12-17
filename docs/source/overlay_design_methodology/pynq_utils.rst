@@ -10,9 +10,10 @@ package. In future please use ``pynqutils`` directly.
 Downloading Overlays with Setuptools
 ------------------------------------
 
-To keep large overlay files out of source repositories and PyPI, use
-*link files*. A ``.link`` file maps each board name to a download URL and the
-file's MD5 checksum.
+To avoid needing to put large bitstreams in source code repositories or on PyPI
+PYNQ supports the use of *link files*. A file with the extension ``.link``
+contains a JSON dictionary that maps board names to download URLs and MD5
+checksums.
 
 In case the resource to be downloaded is *global* the *url* and *md5sum*
 entries should be at the top-level of the JSON dictionary. In this case, no 

@@ -32,7 +32,8 @@ binaries (.bit), overlay metadata files (.hwh), PYNQ MicroBlaze binaries
 The most straightforward way of including non-python files is to add a
 `MANIFEST.in`_ to the project.
 
-PYNQ also provides two ways to distribute notebooks and large overlay files.
+In addition PYNQ provides two mechanisms that can be used to aid deployments of
+notebooks and large overlay files.
 
 Registering PYNQ Notebooks
 --------------------------
@@ -48,8 +49,8 @@ device.
 Link File Processing
 --------------------
 
-You can use a ``.link`` file, such as ``base.bit.link``, to point to overlay
-downloads for specific boards.
+In place of large overlay files, your repository can contain ``.link`` files
+with download locations for specific boards.
 For more details on the link format see the
 :ref:`pynq-utils` documentation. ``.link`` files alongside notebooks will be
 resolved when the ``pynq get-notebooks`` command is run. If you would prefer
@@ -71,7 +72,8 @@ the ``--download-all`` option.
 Example Setup Script
 --------------------
 
-This example uses ``setup.py`` to distribute overlay files and notebooks.
+The example below uses ``setup.py`` to deliver large overlay files and notebooks
+using the PYNQ mechanisms.
 
 .. code-block :: python
 

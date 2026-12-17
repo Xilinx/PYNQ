@@ -272,18 +272,16 @@ You can then add or modify the line in the `jupyter_server_config.py` file
 General Questions
 =================
 
-What version of Python does PYNQ require?
------------------------------------------
+Does PYNQ support Python 2.7?
+-----------------------------
 
-PYNQ v4.0 requires Python 3.10 or later. The Ubuntu 24.04 image
-uses Python 3.12.
+PYNQ v4.0 requires Python 3.10 or later.
 
 Where can I find the overlay bitstreams?
 ----------------------------------------
-The PYNQ image includes the board's base overlay. To build an overlay from
-source, run ``make`` in its directory under ``boards/`` with the required Vivado
-tools installed. The SD image build builds the board's configured overlay if
-it is missing.
+Since PYNQ v2.5, generated bitstreams have not been stored in the GitHub
+repository. To build an overlay, run ``make`` in its directory under ``boards/``.
+The SD image build generates the board's configured overlay if it is missing.
 
 Where can I find the MicroBlaze bin files?
 ------------------------------------------

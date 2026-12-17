@@ -54,9 +54,9 @@ the wired connection name. Replace ``Wired connection 1`` below with that name.
    sudo nmcli connection modify "Wired connection 1" ipv4.method manual ipv4.addresses 192.168.2.1/24
    sudo nmcli connection up "Wired connection 1"
 
-If your system uses Netplan with systemd-networkd, run ``ip link`` to find
-the wired interface name. Create ``/etc/netplan/99-pynq.yaml`` and replace
-``enp3s0`` with your interface name:
+On a server install, use netplan. Run ``ip link`` to find the name of your
+Ethernet interface (it is often something like enp3s0, not eth0), then create
+/etc/netplan/99-pynq.yaml:
 
 .. code-block:: yaml
 
