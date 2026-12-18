@@ -46,37 +46,10 @@ The other settings can be left blank.
 Linux
 -----
 
-* Edit this file (replace gedit with your preferred text editor):
+Run ``nmcli connection show`` to find the name of the wired connection, then
+set the static IP address (replace ``Wired connection 1`` with that name):
 
-   sudo gedit /etc/network/interfaces
+.. code-block:: console
 
-The file usually looks like this:
-
-   .. code-block:: console
-   
-
-      auto lo eth0
-      iface lo inet loopback
-      iface eth0 inet dynamic
-
-
-* Make the following change to set the eth0 interface to the static IP address
-  192.168.2.1
-
-   .. code-block:: console
-   
-      iface eth0 inet static
-         address 192.168.2.1
-         netmask 255.255.255.0
-   
-Your file should look like this:
-
-   .. code-block:: console
-   
-
-      auto lo eth0
-      iface lo inet loopback
-      iface eth0 inet static
-	      address 192.168.2.1
-	      netmask 255.255.255.0
-   
+   sudo nmcli connection modify "Wired connection 1" ipv4.method manual ipv4.addresses 192.168.2.1/24
+   sudo nmcli connection up "Wired connection 1"
