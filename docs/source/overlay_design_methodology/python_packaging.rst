@@ -33,8 +33,7 @@ The most straightforward way of including non-python files is to add a
 `MANIFEST.in`_ to the project.
 
 In addition PYNQ provides two mechanisms that can be used to aid deployments of
-notebooks and large bitstreams - in particular xclbin files which can exceed
-100 MBs each.
+notebooks and large bitstreams.
 
 Registering PYNQ Notebooks
 --------------------------
@@ -50,30 +49,30 @@ device.
 Link File Processing
 --------------------
 
-In place of xclbin files your repository can instead contain
-xclbin.link files which provide locations where xclbin files can be downloaded
-for particular shells. For more details on the link format see the 
-:ref:`pynq-utils` documentation. xclbin.link files alongside notebooks will be 
+In place of bitstream files your repository can instead contain
+.link files which provide locations where bitstream files can be downloaded
+for particular boards. For more details on the link format see the
+:ref:`pynq-utils` documentation. .link files alongside notebooks will be
 resolved when the ``pynq get-notebooks`` command is run. If you would prefer 
-to have the xclbin files downloaded at package install time, we provide a 
+to have the files downloaded at package install time, we provide a
 ``download_overlays`` setuptools command that you can call as part of your 
-installation or the ``pynq.utils.build_py`` command which can be used in-place 
+installation or the ``pynqutils.setup_utils.build_py`` command which can be used in-place
 of the regular ``build_py`` command to perform the downloading automatically.
 
-By default the ``download_overlays`` command will only download xclbin files
+By default the ``download_overlays`` command will only download files
 for the boards installed in the machine. This can be overridden with
 the ``--download-all`` option.
 
 Example Setup Script
 --------------------
 
-An example of using pip's **setup.py** file which delivers xclbin files and
+An example of using pip's **setup.py** file which delivers bitstreams and
 notebooks using the PYNQ mechanisms is show below.
 
 .. code-block :: python
 
    from setuptools import setup, find_packages
-   from pynq.utils import build_py
+   from pynqutils.setup_utils import build_py
    import new_overlay
 
    setup(
@@ -84,7 +83,7 @@ notebooks using the PYNQ mechanisms is show below.
       author = "Your Name",
       author_email = "your@email.com",
       packages = find_packages(),
-      inlcude_package_data=True,
+      include_package_data=True,
       install_requires=[
           'pynq'
       ],
@@ -111,7 +110,7 @@ look like
 If you want to have users be able to install your package without first
 installing PYNQ, you will also need to create a *pyproject.toml* file as
 specified in `PEP 518`_. This is used to specify that PYNQ needs to be
-installed prior to the setup script running so that ``pynq.utils.build_py`` is
+installed prior to the setup script running so that ``pynqutils.setup_utils.build_py`` is
 available for importing. The ``setuptools`` and ``wheel`` are required by
 the build system so we'll add those to the list as well.
 
