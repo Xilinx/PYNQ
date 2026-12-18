@@ -1,1 +1,2 @@
-cmake needs rebuilt for armv7 to allow 64b host to 32b target cmake compilation within a QEMU environment.
+The prebuilt CMake package for armv7 is deprecated. CMake needs to be rebuilt
+for 64-bit host to 32-bit target compilation within a QEMU environment.

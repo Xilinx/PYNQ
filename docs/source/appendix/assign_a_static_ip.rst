@@ -27,7 +27,7 @@ Windows
 * Double click on the network interface to open it, and click on *Properties*
 * Select Internet Protocol Version 4 (TCP/IPv4) and click *Properties*
 * Select *Use the following IP address*
-* Set the Ip address to 192.168.2.1 (or any other address in the same range as
+* Set the IP address to 192.168.2.1 (or any other address in the same range as
   the board)
 * Set the subnet mask to 255.255.255.0 and click **OK**
 
@@ -46,37 +46,25 @@ The other settings can be left blank.
 Linux
 -----
 
-* Edit this file (replace gedit with your preferred text editor):
+If your system uses NetworkManager, run ``nmcli connection show`` to find
+the wired connection name. Replace ``Wired connection 1`` below with that name.
 
-   sudo gedit /etc/network/interfaces
+.. code-block:: console
 
-The file usually looks like this:
+   sudo nmcli connection modify "Wired connection 1" ipv4.method manual ipv4.addresses 192.168.2.1/24
+   sudo nmcli connection up "Wired connection 1"
 
-   .. code-block:: console
-   
+On a server install, use netplan. Run ``ip link`` to find the name of your
+Ethernet interface (it is often something like enp3s0, not eth0), then create
+/etc/netplan/99-pynq.yaml:
 
-      auto lo eth0
-      iface lo inet loopback
-      iface eth0 inet dynamic
+.. code-block:: yaml
 
+   network:
+     version: 2
+     ethernets:
+       enp3s0:
+         dhcp4: false
+         addresses: [192.168.2.1/24]
 
-* Make the following change to set the eth0 interface to the static IP address
-  192.168.2.1
-
-   .. code-block:: console
-   
-      iface eth0 inet static
-         address 192.168.2.1
-         netmask 255.255.255.0
-   
-Your file should look like this:
-
-   .. code-block:: console
-   
-
-      auto lo eth0
-      iface lo inet loopback
-      iface eth0 inet static
-	      address 192.168.2.1
-	      netmask 255.255.255.0
-   
+and apply it with ``sudo netplan apply``.

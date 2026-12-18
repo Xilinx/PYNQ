@@ -160,11 +160,13 @@ GPIO Peripherals
 ^^^^^^^^^^^^^^^^
 
 User I/O peripherals can trigger interrupts when switches are toggled or buttons
-are pressed. Both the :ref:`Button<pynq-lib-button>` and
-:ref:`Switch<pynq-lib-switch>` classes have a function ``wait_for_value`` and a
-coroutine ``wait_for_value_async`` which block until the corresponding button or
-switch has the specified value. This follows a convention throughout the pynq
-package that that coroutines have an ``_async`` suffix.
+are pressed. When the buttons and switches are connected to an AXI GPIO input
+channel, as in the base overlay, each wire has a function ``wait_for_value``,
+which blocks, and a coroutine ``wait_for_value_async``, which only suspends
+the calling task, until the corresponding button or switch has the specified value.
+Both require the interrupt of the AXI GPIO IP to be connected, otherwise 
+a ``RuntimeError`` is raised. This follows a convention throughout the pynq
+package that coroutines have an ``_async`` suffix.
 
 As an example, consider an application where each LED will light up when the
 corresponding button is pressed. First a coroutine specifying this functionality
@@ -187,7 +189,7 @@ Next add instances of the coroutine to the default event loop
 
 .. code-block:: Python
 
-    tasks = [asyncio.ensure_future(button_to_led(i) for i in range(4)]
+    tasks = [asyncio.ensure_future(button_to_led(i)) for i in range(len(base.buttons))]
 
 Finally, running the event loop will cause the coroutines to be active. This
 code runs the event loop until an exception is thrown or the user interrupts the
@@ -210,7 +212,7 @@ For example:
 
 .. code-block:: Python
 
-    def __init__(self)
+    def __init__(self):
         self.iop = pynq.lib.PynqMicroblaze(mb_info, IOP_EXECUTABLE)
         if self.iop.interrupt is None:
            warn("Interrupts not available in this Overlay")
@@ -235,7 +237,7 @@ asyncio coroutine.
 
 .. code-block:: Python
 
-    async def interrupt_handler_async(self, value):
+    async def interrupt_handler_async(self):
         if self.iop.interrupt is None:
             raise RuntimeError('Interrupts not available in this Overlay')
         while(1):

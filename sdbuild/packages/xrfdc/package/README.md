@@ -157,7 +157,7 @@ u32 XRFdc_GetDACDataScaler(XRFdc *InstancePtr, u32 Tile_Id, u32 Block_Id, u32 *E
 u8 XRFdc_GetTileLayout(XRFdc *InstancePtr);
 ```
 
-This list can also be found at the `Function Prototypes` section of 
+This list can also be found at the `Function Prototypes` section of
 `xrfdc/xrfdc_functions.c`.
 
 The underlying C functions for generic behaviour (applies to both DAC
@@ -187,10 +187,13 @@ cfg = rf.MultiConverter_Sync(xrfdc.DAC_TILE, cfg)
 
 Loading an overlay already programs each tile's PLL from the bitstream. `DynamicPLLConfig` is **only** needed to set a PLL configuration that differs from the one configured in your PL design. When using this function while distributing PLL clocks to other tiles, reconfigure the source tile before the tiles it clocks.
 
-Some functions are Gen 3 specific. These are clearly labelled in the RFDC user guide. 
+Some functions are Gen 3 specific. These are clearly labelled in the RFDC user guide.
 If attempting to use one of these functions on a Gen 1 board, the user will see the error:
-metal: error:     
- Requested functionality not available for this IP 
+
+```
+metal: error:
+ Requested functionality not available for this IP
+```
 
 Copyright (C) 2021-2022 Xilinx, Inc
 
