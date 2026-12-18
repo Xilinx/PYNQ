@@ -6,74 +6,72 @@ Quick Start
 This page shows how to get started with PYNQ.remote. We use the ZCU104 and the
 `PYNQ-HelloWorld <https://github.com/Xilinx/PYNQ-HelloWorld>`_ overlay as an
 example, but the steps are similar for other supported AMD adaptive SoCs and
-overlays.
+overlays. The steps are provided for Windows, Linux, and macOS operating systems.
+Use the commands that match your machine to set up and use PYNQ.remote.
 
 Prerequisites
 -------------
 
 * Host machine running Linux, Windows, or macOS
-* Python 3.10 or newer
+* Python 3.11
 * Supported AMD adaptive SoC with network access
 * Network connection between host and target
 
-Step 1: Install PYNQ.remote on the Host
----------------------------------------
+Step 1: Create a Virtual Environment
+------------------------------------
 
-Installing the ``pynq`` package on the host automatically installs remote client
-dependencies and skips native board binaries.
-Set ``PYNQ_REMOTE_DEVICES`` at runtime, before ``import pynq``, to identify the
-target board. See :doc:`env_variables` for platform-specific ways to set
-``PYNQ_REMOTE_DEVICES``.
-
-It is recommended to use a
+We suggest installing PYNQ into a
 `Python virtual environment <https://docs.python.org/3/library/venv.html>`_.
+This stops project-specific dependencies from clashing with your system. Run
+the following commands to create and activate one:
 
 **Linux/macOS:**
 
 .. code-block:: bash
 
-   pip install pynq
-
-To install from source:
-
-.. code-block:: bash
-
-   git clone --recursive https://github.com/Xilinx/PYNQ.git
-   cd PYNQ
-   pip install .
+   mkdir remote-project
+   cd remote-project
+   python3 -m venv .venv
+   source .venv/bin/activate
 
 **Windows (PowerShell):**
 
 .. code-block:: powershell
 
-   pip install pynq
+   mkdir remote-project
+   cd remote-project
+   python -m venv .venv
+   .venv\Scripts\Activate.ps1
 
-Step 2: Prepare and Boot the Target Device
-------------------------------------------
+Step 2: Install PYNQ and Dependencies
+-------------------------------------
 
-* Create a PYNQ.remote image using the instructions in :doc:`image_build`.
-* Flash the image to your SD card (see :doc:`../appendix/sdcard`).
-* Insert the SD card and power on the device.
+Installing the ``pynq`` package on the host automatically installs remote client
+dependencies and skips native board binaries.
 
-Remote images configure both a static address of ``192.168.2.99`` and DHCP.
-If your host is on the ``192.168.2.0/24`` network, continue to Step 3 and use
-that address in ``PYNQ_REMOTE_DEVICES``.
+PYNQ can be installed, **followed by** any other dependencies required
+for your project.
 
-If the board is on a different network, use the DHCP address from your router's
-client list. See :doc:`troubleshooting` if you need to use a USB serial console.
-The first time you connect over serial, log in as ``amd-edf`` and set a password
-when prompted.
-
-Step 3: Install and Run PYNQ-HelloWorld
----------------------------------------
-
-Install the required dependencies in your Python virtual environment:
+**Linux/macOS and Windows (PowerShell):**
 
 .. code-block:: bash
 
-   pip install jupyterlab matplotlib pillow wheel
+   pip install pynq
+   pip install "setuptools<78" "pycparser<3" "numpy<2" scipy ipywidgets plotly anywidget matplotlib pillow ipython jupyterlab voila
+
+To install the most recent version of PYNQ from GitHub instead, replace the
+first command with:
+
+.. code-block:: bash
+
+   pip install "pynq @ git+https://github.com/Xilinx/PYNQ.git"
+
+Step 3: Install PYNQ-HelloWorld
+-------------------------------
 
 Install the overlay and its notebooks:
+
+**Linux/macOS and Windows (PowerShell):**
 
 .. code-block:: bash
 
@@ -81,37 +79,41 @@ Install the overlay and its notebooks:
 
 The notebooks are installed in ``pynq-notebooks/ZCU104/pynq-helloworld``.
 
-Start Jupyter Lab:
+Step 4: Running JupyterLab
+--------------------------
+
+With a PYNQ.remote image (see :doc:`image_build`) flashed to the SD card (see
+:doc:`../appendix/sdcard`) and the board powered on, you are ready to launch
+JupyterLab.
+
+Remote images configure both a static address of ``192.168.2.99`` and DHCP.
+If your host is not on the ``192.168.2.0/24`` network, use the DHCP address from
+your router's client list instead. See :doc:`troubleshooting` if you need to use
+a USB serial console. The first time you connect over serial, log in as
+``amd-edf`` and set a password when prompted.
+
+Before running any overlays, the IP address assigned to your board must be stored in an
+environment variable called ``PYNQ_REMOTE_DEVICES``. This can be configured directly in a
+Linux/macOS or PowerShell terminal, or in Python using the ``os`` module **before**
+running ``import pynq``. Running ``jupyter-lab`` starts the Jupyter session, allowing
+you to interact with the board using PYNQ.remote.
+
+**Linux/macOS:**
 
 .. code-block:: bash
 
-   jupyter lab
+   export PYNQ_REMOTE_DEVICES=192.168.2.99
+   jupyter-lab
 
-   # On some shells it may be necessary to use:
-   python -m jupyterlab
+**Windows (PowerShell):**
 
-Connecting to the Board
-~~~~~~~~~~~~~~~~~~~~~~~
+.. code-block:: powershell
 
-Before importing ``pynq``, set ``PYNQ_REMOTE_DEVICES`` to the board address:
+   $env:PYNQ_REMOTE_DEVICES = "192.168.2.99"
+   jupyter-lab
 
-.. code-block:: python
-
-   import os
-   os.environ['PYNQ_REMOTE_DEVICES'] = "192.168.2.99"  # default static IP
-
-   from pynq import allocate, Overlay
-
-   overlay = Overlay("resizer.bit")
-
-Modifying the Notebook for PYNQ.remote
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-When you open the ``resizer_pl.ipynb`` notebook, add the lines above to the
-imports cell before ``from pynq import allocate, Overlay``.
-
-Once this change is made, you should be able to run through the entire notebook
-and resize images completely remotely using PYNQ.remote.
+Navigate to the ``pynq-notebooks/ZCU104/pynq-helloworld`` directory and explore the
+``resizer_pl.ipynb`` notebook.
 
 Installing Overlays for Several Boards
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

@@ -10,61 +10,65 @@ PYNQ.remote uses an environment variable on the host to identify target boards.
    comma-separated list of IP addresses. When multiple addresses are listed,
    each becomes a separate ``RemoteDevice`` instance.
 
-Installing for PYNQ.remote
---------------------------
+Installing PYNQ.remote
+----------------------
 
 Installing the ``pynq`` package on the host automatically installs remote client
 dependencies and skips native board binaries and overlays.
 
-**Linux/macOS:**
+**Linux/macOS and Windows (PowerShell):**
 
 .. code-block:: bash
 
    pip install pynq
 
-**Windows (PowerShell):**
+To install the most recent version of PYNQ from GitHub instead:
 
-.. code-block:: powershell
+.. code-block:: bash
 
-   pip install pynq
-
-Runtime device selection
-------------------------
+   pip install "pynq @ git+https://github.com/Xilinx/PYNQ.git"
 
 Setting ``PYNQ_REMOTE_DEVICES`` at runtime
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+------------------------------------------
+
+Python Runtime Device Selection
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 You can set environment variables in Python using the ``os`` module. This works
 across all operating systems and does not require shell configuration. Set the
 variable before importing ``pynq``.
 
 .. code-block:: python
-
+    
     import os
-    os.environ['PYNQ_REMOTE_DEVICES'] = "192.168.2.99"
+    os.environ['PYNQ_REMOTE_DEVICES'] = "192.168.2.99"  # IP assigned to your board
+    
+    from pynq import Overlay
+    
+    ol = Overlay("my_design.xsa")
 
-Linux and macOS shells
+Shell Device Selection
 ~~~~~~~~~~~~~~~~~~~~~~
 
-.. code-block:: bash
+Alternatively, the environment may be configured in your shell. Variables apply
+to the current shell session only.
 
+**Linux/macOS:**
+
+.. code-block:: bash
+    
     export PYNQ_REMOTE_DEVICES="192.168.2.99"
 
-The variable applies to the current shell session only.
+**Windows (Command Prompt):**
 
-Windows
-~~~~~~~
-
-Command Prompt:
-
-.. code-block:: powershell
-
+.. code-block:: bat
+    
     set PYNQ_REMOTE_DEVICES=192.168.2.99
 
-PowerShell:
+**Windows (PowerShell):**
 
 .. code-block:: powershell
-
+    
     $env:PYNQ_REMOTE_DEVICES="192.168.2.99"
 
 Python virtual environments
@@ -73,6 +77,6 @@ Python virtual environments
 To set ``PYNQ_REMOTE_DEVICES`` automatically when a virtual environment is
 activated, add the appropriate line to the environment's activate script:
 
-* Linux/macOS: ``venv/bin/activate``
-* Windows Command Prompt: ``venv/Scripts/activate.bat``
-* Windows PowerShell: ``venv/Scripts/Activate.ps1``
+* Linux/macOS: ``.venv/bin/activate``
+* Windows Command Prompt: ``.venv/Scripts/activate.bat``
+* Windows PowerShell: ``.venv/Scripts/Activate.ps1``
