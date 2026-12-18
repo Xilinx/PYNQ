@@ -168,8 +168,8 @@ proxy variables on the board
 
    .. code-block:: console
    
-      set http_proxy=my_http_proxy:8080
-      set https_proxy=my_https_proxy:8080
+      export http_proxy=my_http_proxy:8080
+      export https_proxy=my_https_proxy:8080
 
 Board/Jupyter settings
 ======================
@@ -234,39 +234,39 @@ The Jupyter configuration file can be found at
 
    .. code-block:: console
    
-      /root/.jupyter/jupyter_notebook_config.py
+      /root/.jupyter/jupyter_server_config.py
 
-You can add or comment out the c.NotebookApp.password to bypass the password
+You can add or comment out the c.PasswordIdentityProvider.hashed_password to bypass the password
 authentication when connecting to the Jupyter Portal.
 
    .. code-block:: console
 
-      c.NotebookApp.password =u'sha1:6c2164fc2b22:ed55ecf07fc0f985ab46561483c0e888e8964ae6'
+      c.PasswordIdentityProvider.hashed_password =u'sha1:6c2164fc2b22:ed55ecf07fc0f985ab46561483c0e888e8964ae6'
 
 
 How do I change the Jupyter notebook password
 ---------------------------------------------
 
-A hashed password is saved in the Jupyter Notebook configuration file.
+A hashed password is saved in the Jupyter Server configuration file.
 
    .. code-block:: console
 
-      /root/.jupyter/jupyter_notebook_config.py
+      /root/.jupyter/jupyter_server_config.py
 
-You can create a hashed password using the function ``IPython.lib.passwd()``:
+You can create a hashed password using the function ``jupyter_server.auth.passwd()``:
 
    .. code-block:: python
    
-      from IPython.lib import passwd
-      password = passwd("secret")
+      from jupyter_server.auth import passwd
+      password = passwd("secret", algorithm="sha1")
       6c2164fc2b22:ed55ecf07fc0f985ab46561483c0e888e8964ae6
 
 
-You can then add or modify the line in the `jupyter_notebook_config.py` file
+You can then add or modify the line in the `jupyter_server_config.py` file
 
    .. code-block:: console
 
-      c.NotebookApp.password =u'sha1:6c2164fc2b22:ed55ecf07fc0f985ab46561483c0e888e8964ae6'
+      c.PasswordIdentityProvider.hashed_password =u'sha1:6c2164fc2b22:ed55ecf07fc0f985ab46561483c0e888e8964ae6'
      
 
 General Questions
@@ -275,9 +275,7 @@ General Questions
 Does PYNQ support Python 2.7?
 -----------------------------
 
-The PYNQ image is based on Ubuntu which includes Python 2.7 in the root file 
-system. The Python package *pynq*, however, is based on Python 3.6; 
-this python package is not compatible with Python 2.7.
+PYNQ requires Python 3.10 or higher.
 
 Where can I find the overlay bitstreams?
 ----------------------------------------
@@ -293,7 +291,7 @@ and run:
 
       ./build.sh
 
-If you are using our SD build flow, this step will be run automatically.
+If you are using our SD build flow with ``REBUILD_PYNQ_SDIST`` set, this step will be run automatically.
 
 Where can I find the MicroBlaze bin files?
 ------------------------------------------

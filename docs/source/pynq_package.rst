@@ -38,8 +38,8 @@ Additional modules:
 
 Sub-packages:
 
-  * pynq.lib - Contains sub-packages with drivers for for PMOD, Arduino and
-    Logictools PYNQ Libraries, and drivers for various communication controllers
+  * pynq.lib - Contains sub-packages with drivers for the PMOD PYNQ Library,
+    and drivers for various communication controllers
     (GPIO, DMA, Video, Audio, etc.)
   * pynq.pl_server - Contains sub-packages for PL server to work across
     multiple devices. It also includes the overlay metadata parsers 
