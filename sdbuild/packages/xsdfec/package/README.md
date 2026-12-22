@@ -5,14 +5,14 @@ Correction (SD-FEC) integrated block IP. This IP supports Low Density Parity
 Check (LDPC) decoding and encoding and Turbo code decoding. The LDPC codes
 used are highly configurable, and the specific code used can be specified on
 a codeword-by-codeword basis. More information about this IP can be found 
-[online](https://www.xilinx.com/products/intellectual-property/sd-fec.html).
+[online](https://www.amd.com/en/products/adaptive-socs-and-fpgas/intellectual-property/sd-fec.html).
 
 ## Usage
 
 The HWH file PYNQ framework has been using includes a lot of information
 about all of the available code parameters. This includes nested lists, etc.
 So we use [parser combinators](https://en.wikipedia.org/wiki/Parsec_(parser))
-to keep this managable.
+to keep this manageable.
 
 In our driver code, to round up the HWH parsing, we have defined the name,
 C type, and parser combinator for each field we're interested in.
@@ -26,7 +26,7 @@ weakref dict; you can check
 [details](https://cffi.readthedocs.io/en/latest/using.html#working-with-pointers-structures-and-arrays) about the CFFI ownership model.
 
 Once all the above has been taken care of, we load the compiled `.so`
-version of the driver and define some helper functions to marshall data 
+version of the driver and define some helper functions to marshal data
 to/from the driver. We want a couple of things
 here:
 1. A wrapper to call C functions with C-style arguments

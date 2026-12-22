@@ -198,10 +198,10 @@ of the board directory. All paths in it are relative to the board directory.
 Variable                                 Meaning
 =========================== ============ ======================================
 ``ARCH_<BOARD>``            required     ``aarch64``
-``BITSTREAM_<BOARD>``       optional     Overlay loaded at boot, for example
+``BITSTREAM_<BOARD>``       optional     Overlay to build, for example
                                          ``base/base.bit`` or ``base/base.pdi``.
-                                         Leave unset for a board with no boot
-                                         overlay
+                                         Leave unset for a board with no
+                                         overlay to build
 ``FPGA_MANAGER_<BOARD>``    optional     ``1`` to program the PL through the
                                          FPGA manager. Defaults to ``1``, and
                                          selects which zocl device tree nodes
