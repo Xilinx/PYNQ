@@ -12,7 +12,6 @@ Python bindings from source and installs them into the PYNQ image.
   `ldconfig`,
 - stages `pyxrt` into the PYNQ venv (`/usr/local/share/pynq-venv`).
 
-The XRT tag is kept in sync with the `zocl` kernel-module recipe
-(`sdbuild/boot/meta-pynq/recipes-xrt/zocl/`) so the userspace and
-kernel-side ABIs match. Build dependencies come from the base rootfs
+The XRT tag is kept in sync with EDF's `zocl` kernel-module recipe so the
+userspace and kernel-side ABIs match. Build dependencies come from the base rootfs
 manifest (`sdbuild/ubuntu/noble/aarch64/multistrap.config`).

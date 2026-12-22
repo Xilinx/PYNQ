@@ -1,4 +1,5 @@
-#   Copyright (c) 2019-2021, Xilinx, Inc.
+#   Copyright (c) 2019-2022, Xilinx, Inc.
+#   Copyright (C) 2022-2026 Advanced Micro Devices, Inc.
 #   SPDX-License-Identifier: BSD-3-Clause
 
 
@@ -239,13 +240,47 @@ def _clk_data_to_dict(clk_data):
 
 def parse_xclbin_header(xclbin_data):
     binfile = bytearray(xclbin_data)
+    if len(binfile) < ctypes.sizeof(xclbin.axlf):
+        raise ValueError("XCLBIN header is truncated")
     header = xclbin.axlf.from_buffer(binfile)
+    if bytes(header.m_magic) != b"xclbin2" or header.m_header.m_length != len(binfile):
+        raise ValueError("Invalid XCLBIN header")
+    table_end = xclbin.axlf.m_sections.offset + header.m_header.m_numSections * ctypes.sizeof(xclbin.axlf_section_header)
+    if table_end > len(binfile):
+        raise ValueError("XCLBIN section table is truncated")
     section_headers = _get_object_as_array(
         header.m_sections, header.m_header.m_numSections)
+    topologies = set()
+    for section in section_headers:
+        if section.m_sectionKind in (xclbin.AXLF_SECTION_KIND.MEM_TOPOLOGY, xclbin.AXLF_SECTION_KIND.GROUP_TOPOLOGY):
+            if section.m_sectionKind in topologies:
+                raise ValueError("Duplicate XCLBIN memory topology")
+            topologies.add(section.m_sectionKind)
+        if section.m_sectionOffset < table_end or section.m_sectionOffset > len(binfile) or section.m_sectionSize > len(binfile) - section.m_sectionOffset:
+            raise ValueError("Invalid XCLBIN section bounds")
     sections = {
         s.m_sectionKind: _get_buffer_slice(
             binfile, s.m_sectionOffset, s.m_sectionSize)
         for s in section_headers}
+    layouts = {
+        xclbin.AXLF_SECTION_KIND.MEM_TOPOLOGY: (xclbin.mem_topology, "m_mem_data", xclbin.mem_data),
+        xclbin.AXLF_SECTION_KIND.GROUP_TOPOLOGY: (xclbin.mem_topology, "m_mem_data", xclbin.mem_data),
+        xclbin.AXLF_SECTION_KIND.IP_LAYOUT: (xclbin.ip_layout, "m_ip_data", xclbin.ip_data),
+        xclbin.AXLF_SECTION_KIND.CONNECTIVITY: (xclbin.connectivity, "m_connection", xclbin.connection),
+        xclbin.AXLF_SECTION_KIND.GROUP_CONNECTIVITY: (xclbin.connectivity, "m_connection", xclbin.connection),
+        xclbin.AXLF_SECTION_KIND.CLOCK_FREQ_TOPOLOGY: (xclbin.clock_freq_topology, "m_clock_freq", xclbin.clock_freq),
+    }
+    for kind, (layout, field, item) in layouts.items():
+        if kind not in sections:
+            continue
+        data = sections[kind]
+        entries = getattr(layout, field).offset
+        count_field = layout.m_count
+        if len(data) < entries:
+            raise ValueError("XCLBIN section is truncated")
+        count = int.from_bytes(data[count_field.offset:count_field.offset + count_field.size], "little")
+        if count > (len(data) - entries) // ctypes.sizeof(item):
+            raise ValueError("XCLBIN section entries are truncated")
     return sections, bytes(header.m_header.u2.uuid).hex()
 
 

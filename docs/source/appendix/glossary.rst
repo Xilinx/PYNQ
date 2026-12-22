@@ -18,7 +18,7 @@ H-R
 ===
    
   HDF
-   Hardware Definition File (.hdf). This file is created by Vivado and contains information about a processor system in an FPGA overlay. The HDF specifies the peripherals that exist in the system, and the memory map. This is used by the BSP to build software libraries to support the available peripherals.
+   Hardware Definition File (.hdf). This file is created by Vivado and contains information about a processor system in an FPGA overlay. The HDF specifies the peripherals that exist in the system, and the memory map. This is used by the BSP to build software libraries to support the available peripherals. Obsolete; see XSA.
 
   I2C
     See IIC
@@ -37,8 +37,14 @@ H-R
    `MicroBlaze <https://en.wikipedia.org/wiki/MicroBlaze>`_ is a soft microprocessor core designed for Xilinx FPGAs. As a soft-core processor, MicroBlaze is implemented entirely in the general-purpose memory and logic fabric of an FPGA.
    
    
+  PDI
+   Programmable Device Image (.pdi). Used by Versal devices instead of a bitstream; an overlay PDI is loaded on top of the boot PDI that was programmed at boot.
+
   Pmod Interface
    The Pmod or `Peripheral Module <https://digilent.com/reference/_media/reference/pmod/digilent-pmod-interface-specification.pdf>`_ interface is used to connect low frequency, low I/O pin count peripheral modules to host controller boards.accessory boards to add functionality to the platform. e.g. ADC, DAC, I/O interfaces, sensors etc.
+
+  PYNQ.remote
+   An extension to the PYNQ framework that enables remote control of AMD's FPGA-based devices. The Python API runs on the host and communicates with the target device via gRPC.
 
   (Micro) SD
    Secure Digital (Memory Card standard)
@@ -67,6 +73,9 @@ S-Z
   UART
    Universal asynchronous receiver/transmitter; Serial communication protocol
 
+  Versal
+   AMD Versal Adaptive SoCs. PYNQ loads Versal overlays as PDI files. See PDI.
+
   Vitis
    `Xilinx Vitis Unified Software Platform <https://www.xilinx.com/products/design-tools/vitis.html>`_ enables the development of embedded software and accelerated applications on heterogeneous Xilinx platforms including FPGAs, SoCs, and Versal ACAPs. Also includes debug, and profiling tools. 
    Required to build software for a MicroBlaze processor inside an IOP. 
@@ -78,6 +87,12 @@ S-Z
   XADC
    An `XADC <http://www.xilinx.com/support/documentation/user_guides/ug480_7Series_XADC.pdf>`_ is a hard IP block that consists of dual 12-bit, 1 Mega sample per second (MSPS), analog-to-digital converters and on-chip sensors which are integrated into Xilinx 7 series FPGA devices
 
+  XRT
+   Xilinx Runtime (XRT); userspace libraries and ``pyxrt`` Python bindings installed in the PYNQ image.
+
+  XSA
+   Xilinx Support Archive (.xsa). Exported from Vivado; a zipped file containing the HWH file alongside either a bitstream or a PDI file.
+
   Zynq®
    `Zynq-7000 All Programmable SoC (APSoC) devices <http://www.xilinx.com/products/silicon-devices/soc/zynq-7000.html>`_ integrate the software programmability of an ARM®-based processor with the hardware programmability of an FPGA, enabling key analytics and hardware acceleration while integrating CPU, DSP, ASSP, and mixed signal functionality on a single device. Zynq-7000 AP SoCs infuse customizable intelligence into today’s embedded systems to suit your unique application requirements
 
@@ -88,4 +103,4 @@ S-Z
    Programmable Logic - FPGA fabric
 
   Zynq PS
-   Processing System - SOC processing subsystem built around dual-core, ARM Cortex-A9 processor
+   Processing System - SOC processing subsystem built around ARM processors

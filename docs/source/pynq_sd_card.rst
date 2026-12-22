@@ -114,7 +114,7 @@ To build the PYNQ source distribution and root filesystem from source:
 
    make BOARDS=ZCU104 REBUILD_PYNQ_SDIST=1 REBUILD_PYNQ_ROOTFS=1
 
-The image is written to ``sdbuild/output/<BOARD>-4.0.0.img`` and its boot
+The image is written to ``sdbuild/output/<BOARD>-4.1.0.img`` and its boot
 artefacts are written to ``sdbuild/output/boot/<BOARD>/``.
 
 Rebuilding the prebuilt board-agnostic image
@@ -198,10 +198,10 @@ of the board directory. All paths in it are relative to the board directory.
 Variable                                 Meaning
 =========================== ============ ======================================
 ``ARCH_<BOARD>``            required     ``aarch64``
-``BITSTREAM_<BOARD>``       optional     Overlay loaded at boot, for example
+``BITSTREAM_<BOARD>``       optional     Overlay to build, for example
                                          ``base/base.bit`` or ``base/base.pdi``.
-                                         Leave unset for a board with no boot
-                                         overlay
+                                         Leave unset for a board with no
+                                         overlay to build
 ``FPGA_MANAGER_<BOARD>``    optional     ``1`` to program the PL through the
                                          FPGA manager. Defaults to ``1``, and
                                          selects which zocl device tree nodes

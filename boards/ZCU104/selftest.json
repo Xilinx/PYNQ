@@ -30,8 +30,8 @@
     { "id": "python/pmod_oled_grove", "name": "Pmod OLED + Grove temperature", "timeout": 60, "hardware": true,
       "params": {
         "bitstream": "base.bit",
-        "oled_port": "PMODA",
-        "grove_port": "PMODB",
+        "oled_port": "PMODB",
+        "grove_port": "PMODA",
         "grove_pin": "G4"
       } },
     { "id": "python/pmod_microblaze", "name": "PMODA MicroBlaze IOP (compile + run)", "timeout": 90, "hardware": true,

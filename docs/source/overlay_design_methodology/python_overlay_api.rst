@@ -94,8 +94,8 @@ Creating Custom Overlay Classes
 
 Finally the class changed from the :class:`pynq.overlay.Overlay` to provide a
 more suitable high-level API or provide overlay-specific initialisation.
-The overlay loader will look for a python file located alongside the
-bitstream and HWH files, import it and then call the ``Overlay`` function.
+PYNQ does not load this class automatically; import it and use it in place of
+``Overlay``.
 
 A template for a custom overlay class is as follows:
 

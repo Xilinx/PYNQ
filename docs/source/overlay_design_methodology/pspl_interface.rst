@@ -4,10 +4,11 @@
 PS/PL Interfaces
 ================
 
-The Zynq has 9 AXI interfaces between the PS and the PL. On the PL side, there
+The Zynq-7000 has 9 AXI interfaces between the PS and the PL. On the PL side, there
 are 4x AXI Master HP (High Performance) ports, 2x AXI GP (General Purpose) 
 ports, 2x AXI Slave GP ports and 1x AXI Master ACP port. There are also GPIO 
-controllers in the PS that are connected to the PL.
+controllers in the PS that are connected to the PL. Zynq UltraScale+ and Versal
+devices have different PS/PL interfaces.
 
 .. image:: ../images/zynq_interfaces.png
    :height: 500px
@@ -41,7 +42,8 @@ classes you need to use the IP.
 PS GPIO
 -------
 
-There are 64 GPIO (wires) from the Zynq PS to PL. 
+There are 64 GPIO (wires) from the Zynq-7000 PS to PL. Other devices have a
+different number.
 
 PS GPIO wires from the PS can be used as a very simple way to communicate between
 PS and PL. For example, GPIO can be used as control signals for resets, or

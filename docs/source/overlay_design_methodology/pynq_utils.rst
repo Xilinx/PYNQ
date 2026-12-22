@@ -2,28 +2,16 @@ PYNQ Utils Module
 =================
 
 The PYNQ utils module includes helper functions for installing and testing
-packages that use PYNQ.
+packages that use PYNQ. It is deprecated and wraps the ``pynqutils`` package;
+use ``pynqutils`` directly.
 
 Downloading Overlays with Setuptools
 ------------------------------------
 
 To avoid needing to put large bitstreams in source code repositories or on PyPI
 PYNQ supports the use of *link files*. A link file is a file with the extension
-``.link`` and contains a JSON dictionary of shell or board name matched against
-the URL where the overlay can be downloaded, and the MD5 checksum of the file
-
-.. code-block :: javascript
-
-    {
-        "xilinx_u200_xdma_201830_2": { 
-            "url": "https://link.to/u200.xclbin",
-            "md5sum": "da1e100gh8e7becb810976e37875de38"
-        }
-        "xilinx_u250_xdma_201830_2": {
-            "url": "https://link.to/u250.xclbin",
-            "md5sum": "1df38cf582c4c5d0c8e3ca38be8f1eb3"
-        }
-    }
+``.link`` and contains a JSON dictionary of board name matched against
+the URL where the overlay can be downloaded, and the MD5 checksum of the file.
 
 In case the resource to be downloaded is *global* the *url* and *md5sum*
 entries should be at the top-level of the JSON dictionary. In this case, no 
@@ -92,7 +80,7 @@ part of a suite of pytests.
 
 .. code-block :: python
 
-    from pynq.utils import run_notebook
+    from pynqutils.runtime import run_notebook
     from os import path
 
     NOTEBOOK_PATH = path.join(path.dirname(__file__), 'notebooks')

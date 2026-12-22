@@ -1,0 +1,27 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc.
+FROM ubuntu:24.04
+
+ARG USERNAME=builder
+ARG USER_UID=1000
+ARG USER_GID=1000
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential chrpath cpio curl debianutils diffstat file gawk git \
+    iputils-ping libacl1 libegl1 liblz4-tool libsdl1.2-dev libssl-dev libtinfo6 \
+    locales lz4 mesa-common-dev python3 python3-git python3-jinja2 \
+    python3-pexpect python3-pip python3-subunit python3-yaml socat texinfo \
+    unzip wget xterm xz-utils zstd \
+ && locale-gen en_US.UTF-8 \
+ # EDF 2025.2 pseudo requires tar before the openat2 backport.
+ && apt-get install -y --allow-downgrades tar=1.35+dfsg-3build1 \
+ && apt-mark hold tar \
+ && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o /usr/local/bin/repo \
+ && chmod 0755 /usr/local/bin/repo \
+ && (userdel -r ubuntu 2>/dev/null || true) \
+ && (getent group ${USER_GID} >/dev/null || groupadd --gid ${USER_GID} ${USERNAME}) \
+ && useradd --uid ${USER_UID} --gid ${USER_GID} --create-home ${USERNAME}
+ENV LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
+USER ${USERNAME}
+WORKDIR /workspace
+CMD ["/bin/bash"]
