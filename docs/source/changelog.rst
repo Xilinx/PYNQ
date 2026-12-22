@@ -2,6 +2,47 @@
 Change Log
 ************************
 
+Version 4.1.0
+============================
+
+Updates to PYNQ since the last release include:
+
+* Productivity additions - software
+   * PYNQ.remote can control multiple boards from one Python process.
+   * Added remote PL interrupts (requires UIO), asynchronous DMA waits, AXI IIC,
+     and MicroBlaze streams. New board-side features require the 4.1
+     ``pynq-remote`` server.
+   * Added remote XCLBIN overlay loading, named memory banks, and buffer views.
+   * Host installs no longer require ``PYNQ_REMOTE``.
+   * Added ``pynq install`` for overlay packages and their notebooks.
+
+* Productivity additions - hardware
+   * Added ``JtagDevice`` for FPGA-only designs with a JTAG-to-AXI master
+     (32-bit data and addresses). Supports bitstreams with hardware handoffs
+     and fixed XSA files.
+   * Updated ``xrfdc`` to 2025.2 and added multi-tile synchronization.
+   * Remote ``xrfclk`` accepts classic PYNQ device dictionaries.
+   * Remote ``GetClkDistribution()`` returns a dictionary with a ``Distributions``
+     list. Use ``SetClkDistribution()`` to apply changes.
+
+* SD Build updates
+   * Added support for installing the PYNQ.remote server on existing Yocto
+     Scarthgap images using ``meta-pynq``.
+   * Classic development builds accept local PYNQ-Metadata and PYNQ-Utils packages.
+   * Fixed boot-file permissions and ownership during image rebuilds.
+
+* Bug fixes
+   * Fixed remote MMIO writes, MMIO and GPIO resource cleanup, device-tree overlay
+     cleanup, and stale overlay state after reboots or downloads by another client.
+   * Fixed PL clock divider selection, DPLL frequency calculations, and metadata
+     selection for bitstreams with a same-named XSA.
+   * Fixed MicroBlaze RPC generation for read-only buffers and I/O switch
+     configuration register readback.
+   * Fixed DisplayPort frame buffer cleanup. ZCU104 HDMI notebooks reacquire
+     HDMI objects after an overlay reload.
+   * Fixed USB host handoff to Linux, USB gadget storage cleanup at shutdown,
+     and subcommand exit codes on Windows.
+
 Version 4.0.0
 ============================
 
