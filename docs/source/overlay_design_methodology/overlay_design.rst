@@ -12,7 +12,7 @@ PL Design
 ---------
 
 The Xilinx® Vivado software is used to create a Zynq design. A *bitstream* or
-*binary* file (.bit file) will be generated that can be used to program the Zynq
+*binary* file (.bit or .pdi file) will be generated that can be used to program the
 PL.
 
 A free Vivado ML Standard Edition is available to build overlays
@@ -48,7 +48,7 @@ You can find the hwh file in the following directory
 
    <prj>.gen/sources_1/bd/<bd_name>/hw_handoff/<bd_name>.hwh
       
-The HWH filename should match the .bit filename. For example, `my_overlay.bit`
+The HWH filename should match the .bit (or .pdi) filename. For example, `my_overlay.bit`
 and `my_overlay.hwh`.
 
 The HWH is parsed when the overlay is instantiated and downloaded.
@@ -60,7 +60,7 @@ The HWH is parsed when the overlay is instantiated and downloaded.
 
    
 An error will be displayed if a HWH is not available when attempting to download
-an overlay, or if the HWH filename does not match the .bit file name.
+an overlay, or if the HWH filename does not match the .bit (or .pdi) file name.
 
 
 Programmability
@@ -129,8 +129,6 @@ A makefile exists in each folder that can be used to rebuild the Vivado project
 and generate the bitstream and HWH for the overlay. (On windows, instead of
 using *make*, the Tcl file can be sourced from Vivado.)
 
-The bitstream and HWH for the overlay are available on the board, and also in
-the GitHub project repository:
-
-   ``<PYNQ repository>/boards/<board>/base``
+The bitstream and HWH for the overlay are available on the board. They are not
+stored in the GitHub repository; build them with the makefile above.
 

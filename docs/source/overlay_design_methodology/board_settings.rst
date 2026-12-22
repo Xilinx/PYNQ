@@ -16,7 +16,7 @@ The base design can be used as a starting point to create a new design.
 
 The VCK190 uses segmented configuration. Build
 ``boards/VCK190/golden`` before ``boards/VCK190/base`` so that the overlay is
-compatible with the boot image.
+compatible with the boot image and the golden reference design.
 
 
 Vivado board files
