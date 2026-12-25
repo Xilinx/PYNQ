@@ -1,6 +1,7 @@
 # Copyright (C) 2022 Xilinx, Inc
 # SPDX-License-Identifier: BSD-3-Clause
 
+import enum
 import warnings
 import struct
 import pytest
@@ -142,6 +143,32 @@ def test_bad_endianness_read(device):
         mmio.read(4, 8, 'middle')
     assert str(excinfo.value) == \
         "MMIO only supports big and little endian."
+
+
+class _RegValue(enum.IntEnum):
+    ENABLE = 1
+    DISABLE = 0x80000000
+
+
+class _RegFlags(enum.IntFlag):
+    A = 0x1
+    B = 0x10
+
+
+@pytest.mark.parametrize('value', [
+    _RegValue.ENABLE, _RegValue.DISABLE, _RegFlags.A | _RegFlags.B, True])
+def test_int_subclass_write(value, device):
+    # IntEnum / IntFlag / bool are ints; write() must accept them
+    # exactly like the equivalent plain int.
+    expected = struct.pack('I', int(value))
+    mmio = pynq.MMIO(BASE_ADDRESS, ADDR_RANGE, device=device)
+    if isinstance(device, MockRegisterDevice):
+        with device.check_transactions([], [(BASE_ADDRESS + 4, expected)]):
+            mmio.write(4, value)
+    else:
+        region = device.regions[(BASE_ADDRESS, ADDR_RANGE)]
+        mmio.write(4, value)
+        assert region[4:8] == expected
 
 
 def test_float_write(device):
